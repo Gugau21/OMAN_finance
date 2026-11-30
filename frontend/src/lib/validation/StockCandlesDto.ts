@@ -13,7 +13,13 @@ export type StockCandlesDto = components['schemas']['StockCandles'];
 
 export function isCandleDto(value: unknown): value is CandleDto {
   return (
-    isRecord(value)
+    isRecord(value) &&
+    isRfc3339DateTime(value.timestamp) &&
+    isFiniteNumber(value.open) &&
+    isFiniteNumber(value.high) &&
+    isFiniteNumber(value.low) &&
+    isFiniteNumber(value.close) &&
+    isNonNegativeInteger(value.volume)
   );
 }
 

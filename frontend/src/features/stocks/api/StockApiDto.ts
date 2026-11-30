@@ -26,7 +26,7 @@ export function parseListSparklines(value: unknown): ListSparklinesResponse {
 
 export function parseListStockStats(value: unknown): ListStockStatsResponse {
   if (!Array.isArray(value) || !value.every(isStockStatDto)) {
-    throw new Error('Sparklines response has an invalid shape');
+    throw new Error('ListStockStats response has an invalid shape');
   }
 
   return value;

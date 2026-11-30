@@ -63,7 +63,7 @@ export async function getStockStats(
 
   const value = await getJson('/api/stocks/stat', {
     signal: options.signal,
-    resourceName: 'sparklines',
+    resourceName: 'stocks stat',
   });
   return parseListStockStats(value);
 }

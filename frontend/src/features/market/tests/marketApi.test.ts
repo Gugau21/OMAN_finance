@@ -36,7 +36,7 @@ describe('getMarketStatus', () => {
 
     controller.abort();
 
-    await expect(request).rejects.toThrow('Market status mock request aborted');
+    await expect(request).rejects.toThrow('Mock request aborted');
   });
 
   it('returns validated real data as a DTO with string timestamps', async () => {

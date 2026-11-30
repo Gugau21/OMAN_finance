@@ -80,11 +80,7 @@ export function StockDetailsPage() {
   const navigate = useNavigate();
   const { symbol } = useParams<{ symbol: string }>();
   const activeSymbol = symbol ?? '';
-  const {
-    data: stockDetails,
-    isLoading,
-    error,
-  } = useStockDetail(activeSymbol);
+  const { data: stockDetails, isLoading, error } = useStockDetail(activeSymbol);
 
   const [chartType, setChartType] = useState<'line' | 'candles'>('line');
 
@@ -96,17 +92,17 @@ export function StockDetailsPage() {
       };
     }
 
-const points = Array.isArray(stockDetails.sparkline)
-  ? stockDetails.sparkline
-  : stockDetails.sparkline.points; // or .items / .series / .values
+    const points = Array.isArray(stockDetails.sparkline)
+      ? stockDetails.sparkline
+      : stockDetails.sparkline.points; // or .items / .series / .values
 
-const lineData = points.map((pt) => ({
-  timestamp: new Date(pt.timestamp).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  }),
-  price: pt.price,
-}));
+    const lineData = points.map((pt) => ({
+      timestamp: new Date(pt.timestamp).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      price: pt.price,
+    }));
 
     const candleData = stockDetails.candles.candles.map((pt) => {
       const isGrowing = pt.close >= pt.open;
@@ -183,9 +179,7 @@ const lineData = points.map((pt) => ({
           <span className="text-[10px] font-medium text-gray-500">{symbol}</span>
         </div>
         <div className="flex flex-col items-end gap-0.5">
-          <span className="text-lg font-bold text-gray-900">
-            ${detail.stat.price.toFixed(2)}
-          </span>
+          <span className="text-lg font-bold text-gray-900">${detail.stat.price.toFixed(2)}</span>
           <div className={`flex flex-row gap-1 text-[10px] font-bold ${colorClass}`}>
             <span>
               {isPositive ? '+' : ''}

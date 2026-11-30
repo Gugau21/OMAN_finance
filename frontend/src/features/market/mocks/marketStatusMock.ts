@@ -1,4 +1,4 @@
-import type { MockScenario } from '../../../data/dataSource';
+import { type MockScenario, waitForever, getConfiguredScenario } from '../../../data/dataSource';
 import type { GetMarketStatusResponse } from '../api/marketStatusDto';
 
 const mockMarketStatus: GetMarketStatusResponse = {
@@ -9,7 +9,7 @@ const mockMarketStatus: GetMarketStatusResponse = {
 };
 
 export async function getMockMarketStatus(
-  scenario: MockScenario = getConfiguredScenario(),
+  scenario: MockScenario = getConfiguredScenario('marketStatus'),
   signal?: AbortSignal,
 ): Promise<GetMarketStatusResponse | null> {
   if (scenario === 'empty') {
@@ -25,29 +25,4 @@ export async function getMockMarketStatus(
   }
 
   return mockMarketStatus;
-}
-
-function getConfiguredScenario(): MockScenario {
-  const configuredScenario = import.meta.env.VITE_MARKET_STATUS_SCENARIO;
-
-  return configuredScenario === 'empty' ||
-    configuredScenario === 'error' ||
-    configuredScenario === 'loading'
-    ? configuredScenario
-    : 'success';
-}
-
-function waitForever(signal?: AbortSignal): Promise<never> {
-  return new Promise((_, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('Market status mock request aborted', 'AbortError'));
-      return;
-    }
-
-    signal?.addEventListener(
-      'abort',
-      () => reject(new DOMException('Market status mock request aborted', 'AbortError')),
-      { once: true },
-    );
-  });
 }

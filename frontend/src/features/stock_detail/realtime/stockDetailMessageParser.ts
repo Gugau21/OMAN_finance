@@ -7,7 +7,7 @@ export type StockCandleMessage = CandleDto & { symbol: string };
 
 export function parseStockStatMessage(value: unknown): StockStatMessage {
   if (!isStockStatDto(value)) {
-    throw new Error('Sparkline point message has an invalid shape');
+    throw new Error('StockStat message has an invalid shape');
   }
 
   return value;
@@ -15,7 +15,7 @@ export function parseStockStatMessage(value: unknown): StockStatMessage {
 
 export function parseStockCandleMessage(value: unknown): StockCandleMessage {
   if (!isStockCandleMessage(value)) {
-    throw new Error('Stock stat message has an invalid shape');
+    throw new Error('StockCandle message has an invalid shape');
   }
 
   return value;

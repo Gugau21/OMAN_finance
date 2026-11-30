@@ -69,7 +69,7 @@ export function mergeStockCandleMessage(
     return stock;
   }
   if (stock.symbol !== message.symbol) {
-    throw new Error('mergeStockStatMessage stock and message have different symbol');
+    throw new Error('Stock and message have different symbol');
   }
   const new_candle = { ...message, timestamp: new Date(message.timestamp) };
 
@@ -86,16 +86,16 @@ export function mergeStockCandleMessage(
     .slice(-60);
 
   const updatedPoints = {
-      points: candles.map((candle) => ({
-        price: candle.close,
-        volume: candle.volume,
-        timestamp: new Date(candle.timestamp),
-      })),
-    }
+    points: updatedCandles.map((candle) => ({
+      price: candle.close,
+      volume: candle.volume,
+      timestamp: new Date(candle.timestamp),
+    })),
+  };
 
   return {
     ...stock,
     candles: { candles: updatedCandles },
-    sparkline: updatedPoints
+    sparkline: updatedPoints,
   };
 }
