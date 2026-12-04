@@ -4,9 +4,10 @@ import type {
   ListStockStatsResponse,
   ListStocksResponse,
 } from '../api/StockApiDto';
-import type { SparklinePointMessageDto, StockStatMessageDto } from '../realtime/stockMessageParser';
+import type { StockStatDto } from '../../../lib/validation/StockStatDto';
+import type { SparklinePointMessage, StockStatMessage } from '../realtime/stockMessageParser';
 
-export function toStockListItem(
+export function toStockList(
   stocks: ListStocksResponse,
   stats: ListStockStatsResponse,
   sparklines: ListSparklinesResponse,
@@ -26,13 +27,7 @@ export function toStockListItem(
       {
         symbol: stock.symbol,
         name: stock.name,
-        stat: {
-          price: stat.price,
-          change: stat.change,
-          changePercent: stat.changePercent,
-          volume: stat.volume,
-          timestamp: new Date(stat.timestamp),
-        },
+        stat: toStockStat(stat),
         sparkline: {
           points: sparkline.points.map((point) => ({
             ...point,
@@ -45,43 +40,55 @@ export function toStockListItem(
 }
 
 export function mergeStockStatMessage(
-  stocks: StockListItem[] | null,
-  message: StockStatMessageDto,
-): StockListItem[] | null {
-  if (!stocks) {
-    return stocks;
+  current: StockListItem[],
+  message: StockStatMessage,
+): StockListItem[];
+export function mergeStockStatMessage(
+  current: StockListItem[] | null | undefined,
+  message: StockStatMessage,
+): StockListItem[] | null | undefined;
+export function mergeStockStatMessage(
+  current: StockListItem[] | null | undefined,
+  message: StockStatMessage,
+): StockListItem[] | null | undefined {
+  if (!current) {
+    return current;
   }
 
-  const timestamp = new Date(message.timestamp);
-
-  return stocks.map((stock) => {
-    if (stock.symbol !== message.symbol || timestamp.getTime() < stock.stat.timestamp.getTime()) {
+  let changed = false;
+  const next = current.map((stock) => {
+    if (
+      stock.symbol !== message.symbol ||
+      stock.stat.timestamp.getTime() > Date.parse(message.timestamp)
+    ) {
       return stock;
     }
-
-    const stat: StockStat = {
-      timestamp,
-      price: message.price,
-      change: message.change,
-      changePercent: message.changePercent,
-      volume: message.volume,
-    };
-
-    return { ...stock, stat };
+    changed = true;
+    return { ...stock, stat: toStockStat(message) };
   });
+  return changed ? next : current;
 }
 
 export function mergeSparklinePointMessage(
-  stocks: StockListItem[] | null,
-  message: SparklinePointMessageDto,
-): StockListItem[] | null {
-  if (!stocks) {
-    return stocks;
+  current: StockListItem[],
+  message: SparklinePointMessage,
+): StockListItem[];
+export function mergeSparklinePointMessage(
+  current: StockListItem[] | null | undefined,
+  message: SparklinePointMessage,
+): StockListItem[] | null | undefined;
+export function mergeSparklinePointMessage(
+  current: StockListItem[] | null | undefined,
+  message: SparklinePointMessage,
+): StockListItem[] | null | undefined {
+  if (!current) {
+    return current;
   }
 
   const timestamp = new Date(message.timestamp);
 
-  return stocks.map((stock) => {
+  let changed = false;
+  const next = current.map((stock) => {
     if (stock.symbol !== message.symbol) {
       return stock;
     }
@@ -92,10 +99,11 @@ export function mergeSparklinePointMessage(
       return stock;
     }
 
+    changed = true;
+
     const updatedPoints = points
       .filter((point) => point.timestamp.getTime() !== timestamp.getTime())
       .concat({ timestamp, price: message.price })
-      .sort((left, right) => left.timestamp.getTime() - right.timestamp.getTime())
       .slice(-60);
 
     return {
@@ -103,4 +111,15 @@ export function mergeSparklinePointMessage(
       sparkline: { points: updatedPoints },
     };
   });
+  return changed ? next : current;
+}
+
+function toStockStat(dto: StockStatDto | StockStatMessage): StockStat {
+  return {
+    price: dto.price,
+    change: dto.change,
+    changePercent: dto.changePercent,
+    volume: dto.volume,
+    timestamp: new Date(dto.timestamp),
+  };
 }

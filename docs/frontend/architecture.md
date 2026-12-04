@@ -6,7 +6,7 @@ This architecture describes iteration 1:
 
 - View the market status.
 - View all tracked stocks.
-- Sort stocks by symbol, price, or change.
+- Sort stocks by symbol, price, or change (planned).
 - Open a stock details page.
 - View 60 one-minute candles and volumes.
 - Switch between line and candle charts.
@@ -191,11 +191,12 @@ src/features/market/
   model/market.ts
   hooks/useMarketStatus.ts
   mappers/marketMapper.ts
+  realtime/marketMessageParser.ts
   mocks/marketStatusMock.ts
-  components/MarketStatus.tsx
-  pages/MarketPage.tsx
   tests/
 ```
+
+The app pages that use this feature are in `src/pages/`.
 
 **Responsibilities**
 
@@ -205,9 +206,11 @@ src/features/market/
 - Display open/closed status and relevant dates.
 
 The market feature model uses `Date` for timestamps. REST and STOMP payloads
-remain RFC 3339 strings at the transport boundary; `marketMapper` validates
-those strings and converts them to `Date` before the data enters the Query
-Cache. This keeps timestamp comparisons and date formatting consistent.
+remain RFC 3339 strings at the transport boundary. `marketStatusDto.ts`
+validates REST payloads and `marketMessageParser.ts` validates STOMP payloads;
+`marketMapper` converts validated timestamps to `Date` before the data enters
+the Query Cache. This keeps timestamp comparisons and date formatting
+consistent.
 
 **Future extension**
 
@@ -221,29 +224,23 @@ without duplicating status fetching.
 ```text
 src/features/stocks/
   api/stocksApi.ts
+  api/StockApiDto.ts
   model/stock.ts
   hooks/useStockList.ts
-  hooks/useStockDetails.ts
-  hooks/useStockRealtime.ts
-  mappers/stockMapper.ts
+  mappers/stockListMapper.ts
+  realtime/stockMessageParser.ts
   mocks/stockMocks.ts
-  components/StockTable.tsx
-  components/StockRow.tsx
-  components/StockHeader.tsx
-  components/StockChart.tsx
-  pages/StocksPage.tsx
-  pages/StockDetailsPage.tsx
   tests/
 ```
+
+The app pages that use this feature are in `src/pages/`.
 
 **Responsibilities**
 
 - Load stock identities.
 - Load statistics and sparklines.
-- Load and display 60 one-minute candles.
 - Sort stocks by symbol, price, or change.
-- Merge live stat, sparkline, and candle updates.
-- Switch stock details between line and candle display.
+- Merge live stat and sparkline updates.
 
 REST endpoints:
 
@@ -251,8 +248,6 @@ REST endpoints:
 GET /api/stocks
 GET /api/stocks/stat
 GET /api/stocks/sparkline
-GET /api/stocks/{symbol}/stat
-GET /api/stocks/{symbol}/candles
 ```
 
 STOMP topics:
@@ -260,18 +255,55 @@ STOMP topics:
 ```text
 /topic/stocks/stat
 /topic/stocks/sparkline
-/topic/stocks/{symbol}/stat
-/topic/stocks/{symbol}/candles
-/topic/market/status
 ```
 
-This feature owns stock data assembly. It replaces the current
-`src/data/*` orchestration and `src/mappers/*` modules.
+This feature owns stock data assembly. `src/data/dataSource.ts` provides the
+real/mock data-source switch; API requests, models, and mapping are owned by
+the feature.
 
 **Future extension**
 
 Portfolio, watchlists, trading, and order features can reuse the stock identity,
 stat, candle, and realtime models under separate feature folders.
+
+### Stock detail feature
+
+**Files**
+
+```text
+src/features/stock_detail/
+  api/StockDetailApi.ts
+  api/StockDetailApiDto.ts
+  model/stock_detail.ts
+  realtime/stockDetailMessageParser.ts
+  mappers/stockDetailMapper.ts
+  hooks/useStockDetail.ts
+  mocks/stockDetailMocks.ts
+  tests/
+```
+
+**Responsibilities**
+
+- Load a symbol's stat and candle snapshots.
+- Merge symbol-specific realtime stat and candle messages.
+- Build the candle chart data and its sparkline from the same candles.
+
+REST endpoints:
+
+```text
+GET /api/stocks/{symbol}/stat
+GET /api/stocks/{symbol}/candles
+```
+
+STOMP topics:
+
+```text
+/topic/stocks/{symbol}/stat
+/topic/stocks/{symbol}/candles
+```
+
+This feature owns the stock-detail model and mapping. It uses the shared
+realtime infrastructure for subscriptions and query-cache updates.
 
 ### REST infrastructure
 
@@ -281,7 +313,6 @@ stat, candle, and realtime models under separate feature folders.
 src/lib/http/
   client.ts
   errors.ts
-  request.ts
 ```
 
 **Responsibilities**
@@ -292,6 +323,7 @@ src/lib/http/
 - JSON parsing and response validation hooks.
 
 Each feature owns its endpoint definitions and Query keys.
+The shared query result type is in `src/lib/query/types.ts`.
 
 ### Realtime infrastructure
 
@@ -301,7 +333,10 @@ Each feature owns its endpoint definitions and Query keys.
 src/lib/realtime/
   stompClient.ts
   subscriptions.ts
-  cacheUpdates.ts
+  useRealtimeTopic.ts
+  useMessageBuffer.ts
+  useRealtimeError.ts
+  useInvalidateOnReconnect.ts
 ```
 
 **Responsibilities**
@@ -309,8 +344,9 @@ src/lib/realtime/
 - One shared STOMP connection.
 - Typed topic subscriptions.
 - Automatic reconnect and resubscription.
-- Snapshot refresh after reconnect.
-- Timestamp-based cache merge rules.
+- Reusable topic subscription, message buffering, error/retry, and reconnect
+  invalidation hooks.
+- Delivery of validated topic messages to feature-owned merge functions.
 
 No page or chart should create a STOMP client.
 
@@ -322,14 +358,14 @@ subscription and cache-update API.
 
 ## State model
 
-| State                 | Technology                  | Owner                   |
-| --------------------- | --------------------------- | ----------------------- |
-| REST snapshots        | TanStack Query              | Feature hooks           |
-| Live market updates   | STOMP service + Query Cache | Realtime infrastructure |
-| Route state           | React Router                | Router                  |
-| Component-local state | React `useState`            | Component               |
-| Form state            | React Hook Form             | Future feature          |
-| Shared UI state       | Zustand only if necessary   | App shell               |
+| State                 | Technology                | Owner                                   |
+| --------------------- | ------------------------- | --------------------------------------- |
+| REST snapshots        | TanStack Query            | Feature hooks                           |
+| Live market updates   | STOMP + TanStack Query    | Feature hooks + realtime infrastructure |
+| Route state           | React Router              | Router                                  |
+| Component-local state | React `useState`          | Component                               |
+| Form state            | React Hook Form           | Future feature                          |
+| Shared UI state       | Zustand only if necessary | App shell                               |
 
 Redux is not needed initially. TanStack Query is the source of truth for server
 state.
@@ -357,10 +393,11 @@ mapping. `StockListItem` is the stock-list UI model, assembled from generated
 models happen before data is stored in the Query Cache.
 
 Chart components share only chart input models from
-`components/charts/model/chartTypes.ts`. API payload validation and conversion
-to those models stay in the owning feature mapper (for example,
-`features/stocks/mappers/stockMapper.ts`), because different features and
-endpoints may have different wire formats.
+`components/charts/model/chartTypes.ts`. Feature API and realtime modules
+validate wire data; feature mappers convert validated data into UI and chart
+models (for example, `features/stock_detail/mappers/stockDetailMapper.ts` for
+candles and `features/stocks/mappers/stockListMapper.ts` for stock-list data).
+Different features and endpoints may have different wire formats.
 
 ```text
 REST JSON
@@ -381,33 +418,36 @@ runtime DTO validator and mapper as REST responses.
 ```mermaid
 sequenceDiagram
     participant Page as Stock Details Page
-    participant Hook as useStockDetails
+    participant Hook as useStockDetail
     participant Query as TanStack Query
-    participant API as stocksApi
-    participant Mapper as stockMapper
+    participant API as StockDetailApi
+    participant Mapper as stockDetailMapper
     participant Backend as Backend REST
 
     Page->>Hook: symbol = "AAPL"
-    Hook->>Query: useQuery(["stocks","AAPL","details"])
-    alt Cache miss
-        Query->>API: queryFn: getStockDetails("AAPL")
+    Hook->>Query: useQuery(stockDetailQueryKey(symbol))
+    alt On mount or reconnect
+        Query->>Hook: Run queryFn
+        Hook->>API: Fetch stat and candles
         API->>Backend: GET /api/stocks/AAPL/candles
         API->>Backend: GET /api/stocks/AAPL/stat
         Backend-->>API: REST DTOs
-        API->>Mapper: Validate and map each DTO
-        Mapper-->>API: StockDetails
-        API-->>Query: StockDetails
+        API-->>Hook: Validated stat and candle responses
+        Hook->>Mapper: toStockDetail(stat, candles)
+        Mapper-->>Hook: StockDetail
+        Hook->>Mapper: Replay buffered messages (merge*)
+        Mapper-->>Hook: StockDetail with latest messages
+        Hook-->>Query: StockDetail
         Query->>Query: Store result in cache
     end
-    Query-->>Hook: StockDetails
+    Query-->>Hook: StockDetail
     Hook-->>Page: Domain/view model
     Page-->>Page: Render chart and stock UI
 ```
 
-The stock hook observes the query. TanStack Query invokes `stocksApi`, stores
-the returned result, and sends cache updates to hooks subscribed to the same
-query key. The mapper only validates and converts data; it does not access
-TanStack Query.
+The stock-detail hook fetches and maps the snapshot in its query function.
+TanStack Query stores the result and notifies hooks subscribed to the same query
+key. The mapper stays pure and does not access TanStack Query.
 
 ## Live update flow
 
@@ -415,75 +455,132 @@ TanStack Query.
 sequenceDiagram
     participant Backend as Backend /ws
     participant RT as STOMP Service
-    participant Mapper as stockMapper
+    participant Hook as useStockDetail / useRealtimeTopic
+    participant Parser as stockDetailMessageParser
     participant Query as TanStack Query
-    participant Hook as useStockDetails
+    participant Mapper as stockDetailMapper
     participant Page as Stock Details Page
 
     Backend-->>RT: Candle payload
-    RT->>Mapper: Validate and map payload
-    Mapper-->>RT: Candle
-    RT->>RT: Replace or append using timestamp
-    RT->>Query: setQueryData(stock query key)
+    RT-->>Hook: Deliver subscribed topic message
+    Hook->>Parser: parseStockCandleMessage(payload)
+    Parser-->>Hook: StockCandleMessage
+    Hook->>Query: setQueryData(queryKey, merge updater)
+    Query->>Mapper: mergeStockCandleMessage(current, message)
+    Mapper-->>Query: Updated StockDetail
     Query-->>Hook: Notify subscribed observer
     Hook-->>Page: Updated candles
     Page-->>Page: Render updated chart
 ```
 
-For each update:
+The feature hook receives messages from the STOMP subscription and updates the
+query cache through `useRealtimeTopic`. The feature parser validates each
+payload, and the pure feature mapper decides how it changes cached data. See
+**Merge rules** for timestamp, symbol, and reference-preservation behavior.
 
-1. Validate its payload.
-2. Compare its timestamp with cached timestamps.
-3. Replace a point with the same timestamp.
-4. Append a newer point.
-5. Drop points outside the 60-minute window.
-6. Ignore messages older than the snapshot.
+## Feature hook conventions
 
-For a stock detail page, candle updates replace or append to the 60-candle
-array. Stat updates replace the latest stock statistic.
+### Merge rules
 
-The STOMP service updates the cache because it is the external owner of live
-payloads. It may delegate payload conversion to the mapper and timestamp merge
-rules to the stocks feature, but it must not call or update React pages
-directly.
+- Equal timestamps: the realtime message wins.
+- Older messages leave the current data unchanged.
+- If an update changes nothing, return the same `current` reference.
+- Ignore updates whose symbol does not match the detail or an existing list
+  item; realtime messages never add stock-list items.
+- Newer candle and sparkline points append, retaining at most 60 points.
+- Ordering checks live only in pure `merge*` functions in `features/<f>/mappers/`.
+- Compare timestamps as epoch milliseconds.
+- If any REST part is `null`, the hook returns `null`; buffered messages never create data.
+
+### Hook contract
+
+- Every feature hook returns `RealtimeQueryResult<T>`:
+
+  ```ts
+  type RealtimeQueryResult<T> = {
+    data: T | null | undefined;
+    isPending: boolean;
+    isFetching: boolean;
+    error: Error | null;
+    retry: () => Promise<unknown>;
+  };
+  ```
+
+- `useStockDetail` reports `isPending: false` when no symbol is provided, even
+  though its query is disabled.
+- `useRealtimeTopic` owns STOMP subscription, parsing, timestamp-ordered buffering,
+  query-cache merging, and routing realtime errors/messages.
+- `useMessageBuffer` stores latest messages by key, replays them over REST snapshots,
+  and can be cleared when a detail symbol changes.
+- `useRealtimeError` combines query and realtime errors; `retry()` clears realtime
+  errors and refetches.
+- `useInvalidateOnReconnect` invalidates the query when the STOMP connection
+  reconnects while the hook is enabled.
+- Realtime callbacks and query keys live in refs, so topic subscriptions stay stable
+  without requiring callers to wrap callbacks in `useCallback`.
+- Realtime-backed queries use `staleTime: Infinity` and `refetchOnMount: 'always'`
+  because subscriptions stop when hooks unmount; remounts fetch a fresh snapshot
+  while cached data remains available.
+- Helper tests live next to their files in `lib/`; feature hook tests live in
+  `features/<feature>/tests/`.
+
+### File layout per feature
+
+```text
+features/<feature>/
+  api/
+  model/
+  realtime/<feature>MessageParser.ts
+  mappers/<feature>Mapper.ts
+  hooks/use<Feature>.ts
+  mocks/
+  tests/
+```
 
 ## Complete candle data flow
 
 ```mermaid
 sequenceDiagram
     participant Page as StockDetailsPage
-    participant Hook as useStockDetails
+    participant Hook as useStockDetail
     participant Query as TanStack Query
-    participant API as stocksApi
-    participant Mapper as stockMapper
+    participant API as StockDetailApi
+    participant Parser as stockDetailMessageParser
+    participant Mapper as stockDetailMapper
     participant Backend as Backend REST / STOMP
     participant RT as STOMP Service
     participant Chart as CandleChart
 
     Page->>Hook: symbol = "AAPL"
-    Hook->>Query: observe ["stocks","AAPL","details"]
+    Hook->>Query: observe stockDetailQueryKey(symbol)
 
-    alt Missing or stale REST snapshot
-        Query->>API: getStockDetails("AAPL")
+    alt On mount or reconnect
+        Query->>Hook: Run queryFn
+        Hook->>API: Fetch stat and candles
         API->>Backend: GET /api/stocks/AAPL/candles
         API->>Backend: GET /api/stocks/AAPL/stat
         Backend-->>API: REST DTOs
-        API->>Mapper: validate and map DTOs
-        Mapper-->>API: candles and stat
-        API-->>Query: StockDetails
+        API-->>Hook: Validated stat and candle responses
+        Hook->>Mapper: toStockDetail(stat, candles)
+        Mapper-->>Hook: StockDetail
+        Hook->>Mapper: Replay buffered messages (merge*)
+        Mapper-->>Hook: StockDetail with latest messages
+        Hook-->>Query: StockDetail
         Query->>Query: store snapshot
     end
 
     Query-->>Hook: candles and loading/error state
-    Hook-->>Page: StockDetails
+    Hook-->>Page: StockDetail
     Page->>Chart: render candles
 
-    RT->>Backend: SUBSCRIBE /topic/stocks/AAPL/candles
+    Hook->>RT: Subscribe to /topic/stocks/AAPL/candles
     Backend-->>RT: live candle payload
-    RT->>Mapper: validate and map payload
-    Mapper-->>RT: Candle
-    RT->>RT: replace equal timestamp or append newer
-    RT->>Query: setQueryData(stock query key)
+    RT-->>Hook: Deliver subscribed topic message
+    Hook->>Parser: parseStockCandleMessage(payload)
+    Parser-->>Hook: StockCandleMessage
+    Hook->>Query: setQueryData(queryKey, merge updater)
+    Query->>Mapper: mergeStockCandleMessage(current, message)
+    Mapper-->>Query: Updated StockDetail
     Query-->>Hook: notify subscribed observer
     Hook-->>Page: updated candles
     Page->>Chart: rerender updated candles
@@ -495,21 +592,25 @@ sequenceDiagram
 sequenceDiagram
     participant RT as Realtime Service
     participant WS as STOMP /ws
-    participant API as REST Adapter
-    participant Mapper as Mapper / Validator
-    participant Query as Query Cache
     participant Hook as Feature Hook
+    participant Query as TanStack Query
+    participant API as REST Adapter
+    participant Mapper as Feature Mapper
 
     WS-->>RT: Disconnect
     RT->>RT: Retry
     RT->>WS: Reconnect
     RT->>WS: Resubscribe active topics
-    RT->>API: Refetch active REST snapshots
-    API->>Mapper: Validate snapshot DTOs
-    Mapper-->>API: Domain snapshots
-    API-->>Query: Replace/refill snapshots
-    RT->>RT: Merge subsequent live payloads by timestamp
-    RT->>Query: Update relevant query key
+    RT-->>Hook: Notify reconnected
+    Hook->>Query: invalidateQueries(queryKey)
+    Query->>Hook: Run queryFn
+    Hook->>API: Refetch REST snapshot
+    API-->>Hook: Validated DTOs
+    Hook->>Mapper: Map snapshot
+    Mapper-->>Hook: Domain snapshot
+    Hook->>Mapper: Replay buffered messages (merge*)
+    Mapper-->>Hook: Snapshot with latest messages
+    Hook-->>Query: Fresh snapshot and buffered messages
     Query-->>Hook: Notify observer
 ```
 
@@ -520,24 +621,31 @@ refetch is required before or alongside the resubscription merge.
 
 ```mermaid
 sequenceDiagram
+    participant Hook as useStockList
     participant Query as TanStack Query
     participant API as stocksApi
-    participant Mapper as stockMapper
+    participant Mapper as stockListMapper
     participant Cache as Query Cache
     participant RT as STOMP Service
-    participant Hook as useStockList
+    participant Parser as stockMessageParser
 
-    Query->>API: load stock snapshots
-    API->>Mapper: Validate stocks, stats, and sparklines
-    Mapper-->>API: Three stock data sets
-    API-->>Query: createStockListItem results
+    Query->>Hook: Run queryFn
+    Hook->>API: Fetch stocks, stats, and sparklines
+    API-->>Hook: Validated DTOs
+    Hook->>Mapper: toStockList(stocks, stats, sparklines)
+    Mapper-->>Hook: StockListItem[]
+    Hook->>Mapper: Replay buffered messages (merge*)
+    Mapper-->>Hook: StockListItem[] with latest messages
+    Hook-->>Query: StockListItem[]
     Query->>Cache: Store stocks:list
     Cache-->>Hook: Notify observer
 
-    RT-->>RT: Receive stat or sparkline payload
-    RT->>Mapper: Validate live payload
-    Mapper-->>RT: Live stock update
-    RT->>Cache: Replace statistic or merge sparkline point
+    RT-->>Hook: Deliver stat or sparkline payload
+    Hook->>Parser: Parse live payload
+    Parser-->>Hook: Validated stock message
+    Hook->>Query: setQueryData(queryKey, merge updater)
+    Query->>Mapper: merge stock stat or sparkline point
+    Mapper-->>Query: Updated stock list
     Cache-->>Hook: Notify observer
 ```
 
@@ -545,6 +653,9 @@ Sorting belongs in the stocks feature and is derived from the stock list model.
 It must not be hidden in a REST request or a chart component.
 
 ## Target file layout
+
+This is the planned architecture; directories not present in the current
+workspace are targets rather than existing files.
 
 ```text
 frontend/src/
@@ -565,8 +676,10 @@ frontend/src/
     market/
       api/
       model/
+      realtime/
       hooks/
       mappers/
+      mocks/
       components/
       pages/
       tests/
@@ -574,14 +687,26 @@ frontend/src/
     stocks/
       api/
       model/
+      realtime/
       hooks/
       mappers/
+      mocks/
       components/
       pages/
       tests/
 
+    stock_detail/
+      api/
+      model/
+      realtime/
+      hooks/
+      mappers/
+      mocks/
+      tests/
+
   lib/
     http/
+    query/
     realtime/
     validation/
     format/
@@ -608,25 +733,27 @@ authentication code.
 
 ## Testing
 
-| Concern                       | Tool                                 |
-| ----------------------------- | ------------------------------------ |
-| Mapping and validation        | Vitest                               |
-| Feature hooks                 | Vitest + React Testing Library       |
-| Components                    | React Testing Library                |
-| REST requests                 | MSW                                  |
-| STOMP behavior                | Fake STOMP/WebSocket adapter         |
-| Navigation and stock journeys | Playwright                           |
-| Build and type safety         | `npm run typecheck`, `npm run build` |
+### Current test setup and coverage
 
-Required scenarios:
+| Concern                | Tool or approach                            |
+| ---------------------- | ------------------------------------------- |
+| Unit and integration   | Vitest                                      |
+| Feature hook rendering | React Testing Library                       |
+| API and STOMP behavior | `vi.mock` for API modules and subscriptions |
+| Type safety            | `npm run typecheck`                         |
 
-- REST snapshot then live update.
-- Reconnect followed by REST resnapshot.
-- Older live payload ignored.
-- Replacing and appending timestamps.
-- Retaining no more than 60 points.
-- Loading, error, empty, and retry states.
+Current tests cover:
+
+- REST snapshots followed by buffered realtime updates for market, stock-list,
+  and stock-detail hooks.
+- Older, equal, and newer message merge behavior, including the 60-point cap.
+- Invalid market REST response and invalid stock STOMP message rejection.
+- Reconnect invalidation and realtime error/retry helper behavior.
+
+### Additional target scenarios
+
+- Reconnect followed by a REST resnapshot with buffered-message replay.
+- Loading, error, and empty states in the rendered pages.
 - Symbol, price, and change sorting.
 - Stock route navigation.
-- Malformed REST or STOMP payload.
 - Line/candle chart switching.

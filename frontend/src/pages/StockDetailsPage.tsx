@@ -80,7 +80,7 @@ export function StockDetailsPage() {
   const navigate = useNavigate();
   const { symbol } = useParams<{ symbol: string }>();
   const activeSymbol = symbol ?? '';
-  const { data: stockDetails, isLoading, error } = useStockDetail(activeSymbol);
+  const { data: stockDetails, isPending, error } = useStockDetail(activeSymbol);
 
   const [chartType, setChartType] = useState<'line' | 'candles'>('line');
 
@@ -123,7 +123,7 @@ export function StockDetailsPage() {
     return { lineChartData: lineData, candleChartData: candleData };
   }, [stockDetails]);
 
-  if (isLoading) {
+  if (isPending) {
     return (
       <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 bg-white min-h-screen">
         <div className="w-12 h-2 bg-gray-200 rounded animate-pulse mb-4"></div>

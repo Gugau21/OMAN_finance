@@ -1,34 +1,39 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { getConfiguredDataSource } from '../../../data/dataSource';
+import type { RealtimeQueryResult } from '../../../lib/query/types';
+import { useInvalidateOnReconnect } from '../../../lib/realtime/useInvalidateOnReconnect';
+import { useMessageBuffer } from '../../../lib/realtime/useMessageBuffer';
+import { useRealtimeError } from '../../../lib/realtime/useRealtimeError';
+import { useRealtimeTopic } from '../../../lib/realtime/useRealtimeTopic';
 import { getSparklines, getStockStats, getStocks } from '../api/stocksApi';
-import { parseSparklinePointMessage, parseStockStatMessage } from '../realtime/stockMessageParser';
+import {
+  parseSparklinePointMessage,
+  parseStockStatMessage,
+  type StockStatMessage,
+  type SparklinePointMessage,
+} from '../realtime/stockMessageParser';
 import {
   mergeSparklinePointMessage,
   mergeStockStatMessage,
-  toStockListItem,
+  toStockList,
 } from '../mappers/stockListMapper';
 import type { StockListItem } from '../model/stock';
-import {
-  onStompConnected,
-  parseStompJson,
-  stompTopics,
-  subscribeToTopic,
-} from '../../../lib/realtime/subscriptions';
+import { stompTopics } from '../../../lib/realtime/subscriptions';
 
 export const stockListQueryKey = ['stocks', 'list'] as const;
 
-export function useStockList() {
-  const queryClient = useQueryClient();
-  const latestStatMessages = useRef(new Map<string, ReturnType<typeof parseStockStatMessage>>());
-  const latestSparklineMessages = useRef(
-    new Map<string, ReturnType<typeof parseSparklinePointMessage>>(),
-  );
-  const [realtimeError, setRealtimeError] = useState<Error | null>(null);
+export type UseStockListResult = RealtimeQueryResult<StockListItem[]>;
+
+export function useStockList(): UseStockListResult {
+  const statBuffer = useMessageBuffer<StockStatMessage>((message) => message.symbol);
+  const sparklineBuffer = useMessageBuffer<SparklinePointMessage>((message) => message.symbol);
+  const statsRealtime = getConfiguredDataSource('stockStats') === 'real';
+  const sparklinesRealtime = getConfiguredDataSource('sparklines') === 'real';
 
   const query = useQuery<StockListItem[] | null>({
     queryKey: stockListQueryKey,
     staleTime: Infinity,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     queryFn: async ({ signal }) => {
@@ -42,92 +47,48 @@ export function useStockList() {
         return null;
       }
 
-      let stockList = toStockListItem(stocks, stats, sparklines);
-      for (const message of latestStatMessages.current.values()) {
-        stockList = mergeStockStatMessage(stockList, message) ?? stockList;
+      let snapshot = toStockList(stocks, stats, sparklines);
+      for (const message of statBuffer.values()) {
+        snapshot = mergeStockStatMessage(snapshot, message);
       }
-      for (const message of latestSparklineMessages.current.values()) {
-        stockList = mergeSparklinePointMessage(stockList, message) ?? stockList;
+      for (const message of sparklineBuffer.values()) {
+        snapshot = mergeSparklinePointMessage(snapshot, message);
       }
 
-      return stockList;
+      return snapshot;
     },
   });
 
-  const retry = () => {
-    setRealtimeError(null);
-    return query.refetch();
-  };
+  const { error, retry, reportError, clearError } = useRealtimeError(query);
 
-  useEffect(() => {
-    const unsubscribeFunctions: Array<() => void> = [];
-    const hasRealtimeSources =
-      getConfiguredDataSource('stockStats') === 'real' ||
-      getConfiguredDataSource('sparklines') === 'real';
+  useRealtimeTopic({
+    enabled: statsRealtime,
+    destination: stompTopics.stockStats,
+    queryKey: stockListQueryKey,
+    parseMessage: parseStockStatMessage,
+    buffer: statBuffer,
+    mergeMessage: mergeStockStatMessage,
+    onError: reportError,
+    onMessage: clearError,
+  });
+  useRealtimeTopic({
+    enabled: sparklinesRealtime,
+    destination: stompTopics.stockSparklines,
+    queryKey: stockListQueryKey,
+    parseMessage: parseSparklinePointMessage,
+    buffer: sparklineBuffer,
+    mergeMessage: mergeSparklinePointMessage,
+    onError: reportError,
+    onMessage: clearError,
+  });
 
-    if (!hasRealtimeSources) {
-      return;
-    }
-
-    if (getConfiguredDataSource('stockStats') === 'real') {
-      unsubscribeFunctions.push(
-        subscribeToTopic(stompTopics.stockStats, (message) => {
-          try {
-            const update = parseStockStatMessage(parseStompJson(message));
-            const previous = latestStatMessages.current.get(update.symbol);
-            if (!previous || Date.parse(update.timestamp) >= Date.parse(previous.timestamp)) {
-              latestStatMessages.current.set(update.symbol, update);
-            }
-            setRealtimeError(null);
-            queryClient.setQueryData<StockListItem[] | null>(stockListQueryKey, (current) =>
-              current === undefined ? current : mergeStockStatMessage(current, update),
-            );
-          } catch (error) {
-            setRealtimeError(
-              error instanceof Error ? error : new Error('Invalid stock stat update'),
-            );
-          }
-        }),
-      );
-    }
-
-    if (getConfiguredDataSource('sparklines') === 'real') {
-      unsubscribeFunctions.push(
-        subscribeToTopic(stompTopics.stockSparklines, (message) => {
-          try {
-            const update = parseSparklinePointMessage(parseStompJson(message));
-            const previous = latestSparklineMessages.current.get(update.symbol);
-            if (!previous || Date.parse(update.timestamp) >= Date.parse(previous.timestamp)) {
-              latestSparklineMessages.current.set(update.symbol, update);
-            }
-            setRealtimeError(null);
-            queryClient.setQueryData<StockListItem[] | null>(stockListQueryKey, (current) =>
-              current === undefined ? current : mergeSparklinePointMessage(current, update),
-            );
-          } catch (error) {
-            setRealtimeError(
-              error instanceof Error ? error : new Error('Invalid sparkline update'),
-            );
-          }
-        }),
-      );
-    }
-
-    const unsubscribeFromConnect = onStompConnected((reconnected) => {
-      if (reconnected) {
-        void queryClient.invalidateQueries({ queryKey: stockListQueryKey });
-      }
-    });
-
-    return () => {
-      unsubscribeFunctions.forEach((unsubscribe) => unsubscribe());
-      unsubscribeFromConnect();
-    };
-  }, [queryClient]);
+  useInvalidateOnReconnect(stockListQueryKey, statsRealtime || sparklinesRealtime);
 
   return {
-    ...query,
+    data: query.data,
+    isPending: query.isPending,
+    isFetching: query.isFetching,
+    error,
     retry,
-    error: query.error ?? realtimeError,
   };
 }

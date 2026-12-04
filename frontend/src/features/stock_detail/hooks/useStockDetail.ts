@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getConfiguredDataSource } from '../../../data/dataSource';
+import type { RealtimeQueryResult } from '../../../lib/query/types';
+import { useInvalidateOnReconnect } from '../../../lib/realtime/useInvalidateOnReconnect';
+import { useMessageBuffer } from '../../../lib/realtime/useMessageBuffer';
+import { useRealtimeError } from '../../../lib/realtime/useRealtimeError';
+import { useRealtimeTopic } from '../../../lib/realtime/useRealtimeTopic';
 import { getStockCandles, getStockStatResponse } from '../api/StockDetailApi';
 import {
   parseStockCandleMessage,
   parseStockStatMessage,
+  type StockCandleMessage,
+  type StockStatMessage,
 } from '../realtime/stockDetailMessageParser';
 import {
   mergeStockCandleMessage,
@@ -12,38 +19,25 @@ import {
   toStockDetail,
 } from '../mappers/stockDetailMapper';
 import type { StockDetail } from '../model/stock_detail';
-import {
-  onStompConnected,
-  parseStompJson,
-  stompTopics,
-  subscribeToTopic,
-} from '../../../lib/realtime/subscriptions';
+import { stompTopics } from '../../../lib/realtime/subscriptions';
 
 export const stockDetailQueryKey = (symbol: string) => ['stocks', 'detail', symbol] as const;
 
-export function useStockDetail(symbol: string) {
-  const queryClient = useQueryClient();
+export type UseStockDetailResult = RealtimeQueryResult<StockDetail>;
+
+export function useStockDetail(symbol: string): UseStockDetailResult {
   const queryKey = stockDetailQueryKey(symbol);
-  const latestStatMessage = useRef<{
-    symbol: string;
-    data: ReturnType<typeof parseStockStatMessage>;
-  } | null>(null);
-  const latestCandleMessage = useRef<{
-    symbol: string;
-    data: ReturnType<typeof parseStockCandleMessage>;
-  } | null>(null);
+  const statBuffer = useMessageBuffer<StockStatMessage>();
+  const candleBuffer = useMessageBuffer<StockCandleMessage>();
   const [prevSymbol, setPrevSymbol] = useState(symbol);
-  const [realtimeError, setRealtimeError] = useState<Error | null>(null);
 
-  if (prevSymbol !== symbol) {
-    setPrevSymbol(symbol);
-    setRealtimeError(null);
-  }
-
+  const statRealtime = getConfiguredDataSource('stockStat') === 'real';
+  const candlesRealtime = getConfiguredDataSource('stockCandles') === 'real';
   const query = useQuery<StockDetail | null>({
     queryKey,
     enabled: Boolean(symbol),
     staleTime: Infinity,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     queryFn: async ({ signal }) => {
@@ -57,114 +51,56 @@ export function useStockDetail(symbol: string) {
       }
 
       let detail = toStockDetail(statResponse, candlesResponse);
-      const statEntry = latestStatMessage.current;
-      if (statEntry && statEntry.symbol === symbol) {
-        detail = mergeStockStatMessage(detail, statEntry.data) ?? detail;
+      for (const message of statBuffer.values()) {
+        detail = mergeStockStatMessage(detail, message);
       }
-      const candleEntry = latestCandleMessage.current;
-      if (candleEntry && candleEntry.symbol === symbol) {
-        detail = mergeStockCandleMessage(detail, candleEntry.data) ?? detail;
+      for (const message of candleBuffer.values()) {
+        detail = mergeStockCandleMessage(detail, message);
       }
 
       return detail;
     },
   });
 
-  const retry = () => {
-    setRealtimeError(null);
-    return query.refetch();
-  };
+  const { error, retry, reportError, clearError } = useRealtimeError(query);
+  if (prevSymbol !== symbol) {
+    setPrevSymbol(symbol);
+    clearError();
+  }
 
   useEffect(() => {
-    if (!symbol) {
-      return;
-    }
+    statBuffer.clear();
+    candleBuffer.clear();
+  }, [candleBuffer, statBuffer, symbol]);
 
-    const unsubscribeFunctions: Array<() => void> = [];
-    const hasRealtimeSources =
-      getConfiguredDataSource('stockStat') === 'real' ||
-      getConfiguredDataSource('stockCandles') === 'real';
+  useRealtimeTopic({
+    enabled: Boolean(symbol) && statRealtime,
+    destination: stompTopics.stockStat(symbol),
+    queryKey,
+    parseMessage: parseStockStatMessage,
+    buffer: statBuffer,
+    mergeMessage: mergeStockStatMessage,
+    onError: reportError,
+    onMessage: clearError,
+  });
+  useRealtimeTopic({
+    enabled: Boolean(symbol) && candlesRealtime,
+    destination: stompTopics.stockCandles(symbol),
+    queryKey,
+    parseMessage: parseStockCandleMessage,
+    buffer: candleBuffer,
+    mergeMessage: mergeStockCandleMessage,
+    onError: reportError,
+    onMessage: clearError,
+  });
 
-    if (!hasRealtimeSources) {
-      return;
-    }
-
-    if (getConfiguredDataSource('stockStat') === 'real') {
-      unsubscribeFunctions.push(
-        subscribeToTopic(stompTopics.stockStat(symbol), (message) => {
-          try {
-            const update = parseStockStatMessage(parseStompJson(message));
-            if (update.symbol !== symbol) {
-              return;
-            }
-            const previous = latestStatMessage.current;
-            const previousData = previous?.symbol === symbol ? previous.data : null;
-
-            if (
-              !previousData ||
-              Date.parse(update.timestamp) >= Date.parse(previousData.timestamp)
-            ) {
-              latestStatMessage.current = { symbol, data: update };
-            }
-            setRealtimeError(null);
-            queryClient.setQueryData<StockDetail | null>(queryKey, (current) =>
-              current === undefined ? current : mergeStockStatMessage(current, update),
-            );
-          } catch (error) {
-            setRealtimeError(
-              error instanceof Error ? error : new Error('Invalid stock stat update'),
-            );
-          }
-        }),
-      );
-    }
-
-    if (getConfiguredDataSource('stockCandles') === 'real') {
-      unsubscribeFunctions.push(
-        subscribeToTopic(stompTopics.stockCandles(symbol), (message) => {
-          try {
-            const update = parseStockCandleMessage(parseStompJson(message));
-            if (update.symbol !== symbol) {
-              return;
-            }
-            const previous = latestCandleMessage.current;
-            const previousData = previous?.symbol === symbol ? previous.data : null;
-
-            if (
-              !previousData ||
-              Date.parse(update.timestamp) >= Date.parse(previousData.timestamp)
-            ) {
-              latestCandleMessage.current = { symbol, data: update };
-            }
-            setRealtimeError(null);
-            queryClient.setQueryData<StockDetail | null>(queryKey, (current) =>
-              current === undefined ? current : mergeStockCandleMessage(current, update),
-            );
-          } catch (error) {
-            setRealtimeError(
-              error instanceof Error ? error : new Error('Invalid stock candle update'),
-            );
-          }
-        }),
-      );
-    }
-
-    const unsubscribeFromConnect = onStompConnected((reconnected) => {
-      if (reconnected) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
-    });
-
-    return () => {
-      unsubscribeFunctions.forEach((unsubscribe) => unsubscribe());
-      unsubscribeFromConnect();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryClient, symbol]);
+  useInvalidateOnReconnect(queryKey, Boolean(symbol) && (statRealtime || candlesRealtime));
 
   return {
-    ...query,
+    data: query.data,
+    isPending: Boolean(symbol) && query.isPending,
+    isFetching: query.isFetching,
+    error,
     retry,
-    error: query.error ?? realtimeError,
   };
 }
