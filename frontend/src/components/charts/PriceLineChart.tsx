@@ -8,11 +8,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { formatPrice } from '../format/number';
-import type { Trend } from '../format/number';
-import { formatTime } from '../format/date';
+import { formatPrice } from '../../lib/format/number';
+import { formatTime } from '../../lib/format/date';
+import type { Trend } from '../ui/trend';
 import { axisTick, chartTheme, trendColor } from './chartTheme';
 import type { ChartPricePoint } from './model/chartTypes';
+import { toPriceChartData } from './model/rechartsData';
 
 type PriceLineChartProps = {
   points: ChartPricePoint[];
@@ -20,10 +21,7 @@ type PriceLineChartProps = {
 };
 
 export function PriceLineChart({ points, trend }: PriceLineChartProps) {
-  const data = useMemo(
-    () => points.map((point) => ({ time: point.timestamp.getTime(), price: point.price })),
-    [points],
-  );
+  const data = useMemo(() => toPriceChartData(points), [points]);
   const stroke = trendColor(trend);
 
   return (

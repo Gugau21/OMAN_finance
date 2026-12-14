@@ -7,18 +7,18 @@ import { StockTableSkeleton } from './StockTableSkeleton';
 import { STOCK_TABLE_COLUMN_COUNT, stockColumnClasses } from './stockTableColumns';
 
 type StockTableProps = {
-  stocks: StockListItem[];
-  isLoading: boolean;
-  hasError: boolean;
+  stocks: StockListItem[] | null | undefined;
+  isPending: boolean;
+  error: Error | null;
   onRetry: () => void;
 };
 
-export function StockTable({ stocks, isLoading, hasError, onRetry }: StockTableProps) {
+export function StockTable({ stocks, isPending, error, onRetry }: StockTableProps) {
   let body: ReactNode;
 
-  if (isLoading) {
+  if (isPending) {
     body = <StockTableSkeleton />;
-  } else if (hasError) {
+  } else if (error) {
     body = (
       <MessageRow>
         <ErrorState
@@ -28,7 +28,7 @@ export function StockTable({ stocks, isLoading, hasError, onRetry }: StockTableP
         />
       </MessageRow>
     );
-  } else if (stocks.length === 0) {
+  } else if (!stocks || stocks.length === 0) {
     body = (
       <MessageRow>
         <EmptyState title="No stocks available" message="The market data is currently empty." />

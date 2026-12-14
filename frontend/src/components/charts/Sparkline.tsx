@@ -1,5 +1,5 @@
 import { Line, LineChart, YAxis } from 'recharts';
-import type { Trend } from '../format/number';
+import type { Trend } from '../ui/trend';
 import { trendColor } from './chartTheme';
 import type { ChartPricePoint } from './model/chartTypes';
 

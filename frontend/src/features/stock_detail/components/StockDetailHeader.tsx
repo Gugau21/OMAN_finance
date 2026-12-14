@@ -1,10 +1,6 @@
+import { getTrend } from '../../../components/ui/trend';
 import { TrendText } from '../../../components/ui/TrendText';
-import {
-  formatPrice,
-  formatSignedNumber,
-  formatSignedPercent,
-  getTrend,
-} from '../../../components/format/number';
+import { formatPrice, formatSignedNumber, formatSignedPercent } from '../../../lib/format/number';
 import type { StockStat } from '../model/stock_detail';
 
 type StockDetailHeaderProps = {

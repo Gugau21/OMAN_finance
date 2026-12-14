@@ -31,11 +31,3 @@ export function formatSignedPercent(value: number): string {
 export function formatVolume(value: number): string {
   return compactFormatter.format(value);
 }
-
-export type Trend = 'up' | 'down' | 'flat';
-
-export function getTrend(change: number): Trend {
-  if (change > 0) return 'up';
-  if (change < 0) return 'down';
-  return 'flat';
-}

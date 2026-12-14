@@ -1,29 +1,19 @@
 import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatPrice } from '../format/number';
-import { formatTime } from '../format/date';
+import { formatPrice } from '../../lib/format/number';
+import { formatTime } from '../../lib/format/date';
 import { CandlestickShape } from './CandlestickShape';
 import { CandleTooltip } from './CandleTooltip';
 import { axisTick, chartTheme } from './chartTheme';
 import type { ChartCandle } from './model/chartTypes';
+import { toCandleChartData } from './model/rechartsData';
 
 type CandleChartProps = {
   candles: ChartCandle[];
 };
 
 export function CandleChart({ candles }: CandleChartProps) {
-  const data = useMemo(
-    () =>
-      candles.map((candle) => ({
-        time: candle.timestamp.getTime(),
-        range: [candle.low, candle.high],
-        open: candle.open,
-        high: candle.high,
-        low: candle.low,
-        close: candle.close,
-      })),
-    [candles],
-  );
+  const data = useMemo(() => toCandleChartData(candles), [candles]);
 
   return (
     <ResponsiveContainer width="100%" height="100%">

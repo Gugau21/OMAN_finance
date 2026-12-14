@@ -1,4 +1,4 @@
-import type { Trend } from '../format/number';
+import type { Trend } from '../ui/trend';
 
 export const chartTheme = {
   gain: 'var(--color-gain)',

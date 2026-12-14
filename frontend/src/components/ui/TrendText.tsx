@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Trend } from '../format/number';
+import type { Trend } from './trend';
 
 const trendClasses: Record<Trend, string> = {
   up: 'text-gain',

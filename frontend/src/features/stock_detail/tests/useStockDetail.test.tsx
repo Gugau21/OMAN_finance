@@ -166,8 +166,8 @@ describe('useStockDetail', () => {
 
     await waitFor(() => {
       expect(result.current.data?.stat.price).toBe(232);
-      expect(result.current.data?.candles.candles).toHaveLength(2);
-      expect(result.current.data?.candles.candles[1].close).toBe(234);
+      expect(result.current.data?.candles).toHaveLength(2);
+      expect(result.current.data?.candles[1].close).toBe(234);
     });
   });
 });

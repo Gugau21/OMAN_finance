@@ -1,18 +1,10 @@
-import { formatPrice } from '../format/number';
-import { formatTime } from '../format/date';
+import type { TooltipContentProps } from 'recharts';
+import { formatPrice } from '../../lib/format/number';
+import { formatTime } from '../../lib/format/date';
+import type { CandleChartDatum } from './model/rechartsData';
 
-type CandleTooltipDatum = {
-  time: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-};
-
-type CandleTooltipProps = {
-  active?: boolean;
-  payload?: ReadonlyArray<{ payload?: CandleTooltipDatum }>;
-};
+// recharts injects these props when the element is passed as `<Tooltip content={...} />`.
+type CandleTooltipProps = Partial<Pick<TooltipContentProps<number, string>, 'active' | 'payload'>>;
 
 const rows = [
   ['O', 'open'],
@@ -22,7 +14,8 @@ const rows = [
 ] as const;
 
 export function CandleTooltip({ active, payload }: CandleTooltipProps) {
-  const candle = payload?.[0]?.payload;
+  // recharts types each row's payload as `any`; the rows are the CandleChart data.
+  const candle = payload?.[0]?.payload as CandleChartDatum | undefined;
   if (!active || !candle) return null;
 
   return (

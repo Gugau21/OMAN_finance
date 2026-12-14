@@ -17,7 +17,7 @@ export function toStockDetail(
     symbol: stat.symbol,
     stat: toStockStat(stat),
     sparkline: toSparkline(chartCandles),
-    candles: { candles: chartCandles },
+    candles: chartCandles,
   };
 }
 
@@ -65,7 +65,7 @@ export function mergeStockCandleMessage(
   }
   const candle = toCandle(message);
 
-  const candles = current.candles.candles;
+  const candles = current.candles;
   const lastTimestamp = candles[candles.length - 1]?.timestamp.getTime();
   if (lastTimestamp !== undefined && candle.timestamp.getTime() < lastTimestamp) {
     return current;
@@ -78,7 +78,7 @@ export function mergeStockCandleMessage(
 
   return {
     ...current,
-    candles: { candles: updatedCandles },
+    candles: updatedCandles,
     sparkline: toSparkline(updatedCandles),
   };
 }

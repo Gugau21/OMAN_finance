@@ -17,7 +17,7 @@ function createStockDetail(): StockDetail {
       volume: 100,
     },
     sparkline: { points: [] },
-    candles: { candles: [] },
+    candles: [],
   };
 }
 
@@ -118,7 +118,7 @@ describe('mergeStockCandleMessage', () => {
       close: 234,
       volume: 200,
     });
-    const candle = result.candles.candles[0];
+    const candle = result.candles[0];
 
     expect(candle).toEqual({
       timestamp: new Date('2026-10-29T17:09:00Z'),
@@ -158,18 +158,16 @@ describe('mergeStockCandleMessage', () => {
   it('keeps the current stock unchanged when the candle is older than the snapshot', () => {
     const stock: StockDetail = {
       ...createStockDetail(),
-      candles: {
-        candles: [
-          {
-            timestamp: new Date('2026-10-29T17:08:00Z'),
-            open: 230,
-            high: 233,
-            low: 229,
-            close: 232,
-            volume: 100,
-          },
-        ],
-      },
+      candles: [
+        {
+          timestamp: new Date('2026-10-29T17:08:00Z'),
+          open: 230,
+          high: 233,
+          low: 229,
+          close: 232,
+          volume: 100,
+        },
+      ],
     };
 
     const result = mergeStockCandleMessage(stock, {
@@ -189,7 +187,7 @@ describe('mergeStockCandleMessage', () => {
     const timestamp = new Date('2026-10-29T17:08:00Z');
     const stock: StockDetail = {
       ...createStockDetail(),
-      candles: { candles: [createCandle(timestamp, 232)] },
+      candles: [createCandle(timestamp, 232)],
     };
 
     const result = mergeStockCandleMessage(
@@ -197,25 +195,25 @@ describe('mergeStockCandleMessage', () => {
       createCandleMessage(timestamp.toISOString(), 234),
     );
 
-    expect(result.candles.candles).toHaveLength(1);
-    expect(result.candles.candles[0].close).toBe(234);
-    expect(result.candles.candles[0].timestamp).toEqual(timestamp);
+    expect(result.candles).toHaveLength(1);
+    expect(result.candles[0].close).toBe(234);
+    expect(result.candles[0].timestamp).toEqual(timestamp);
   });
 
   it('appends a newer candle to existing candles and rebuilds the sparkline', () => {
     const firstCandle = createCandle(new Date('2026-10-29T17:08:00Z'), 232);
     const stock: StockDetail = {
       ...createStockDetail(),
-      candles: { candles: [firstCandle] },
+      candles: [firstCandle],
     };
 
     const result = mergeStockCandleMessage(stock, createCandleMessage('2026-10-29T17:09:00Z', 234));
 
-    expect(result.candles.candles).toHaveLength(2);
-    expect(result.candles.candles[0]).toBe(firstCandle);
-    expect(result.candles.candles[1].close).toBe(234);
+    expect(result.candles).toHaveLength(2);
+    expect(result.candles[0]).toBe(firstCandle);
+    expect(result.candles[1].close).toBe(234);
     expect(result.sparkline.points).toEqual(
-      result.candles.candles.map((candle) => ({
+      result.candles.map((candle) => ({
         timestamp: candle.timestamp,
         price: candle.close,
         volume: candle.volume,
@@ -229,14 +227,14 @@ describe('mergeStockCandleMessage', () => {
     );
     const stock: StockDetail = {
       ...createStockDetail(),
-      candles: { candles },
+      candles,
     };
 
     const result = mergeStockCandleMessage(stock, createCandleMessage('2026-10-29T17:00:00Z', 234));
 
-    expect(result.candles.candles).toHaveLength(60);
-    expect(result.candles.candles[0]).toBe(candles[1]);
-    expect(result.candles.candles[59].close).toBe(234);
+    expect(result.candles).toHaveLength(60);
+    expect(result.candles[0]).toBe(candles[1]);
+    expect(result.candles[59].close).toBe(234);
   });
 });
 
@@ -266,7 +264,7 @@ describe('toStockDetail', () => {
         ],
       },
     );
-    const candle = detail.candles.candles[0];
+    const candle = detail.candles[0];
 
     expect(detail.sparkline.points).toEqual([
       {

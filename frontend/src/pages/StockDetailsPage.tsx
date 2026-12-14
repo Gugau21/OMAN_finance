@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { EmptyState } from '../components/feedback/EmptyState';
 import { ErrorState } from '../components/feedback/ErrorState';
+import { getTrend } from '../components/ui/trend';
 import { StockDetailHeader } from '../features/stock_detail/components/StockDetailHeader';
 import { StockDetailSkeleton } from '../features/stock_detail/components/StockDetailSkeleton';
 import { StockPriceChart } from '../features/stock_detail/components/StockPriceChart';
@@ -32,7 +33,13 @@ export function StockDetailsPage() {
     content = (
       <>
         <StockDetailHeader symbol={detail.symbol} stat={detail.stat} />
-        <StockPriceChart key={detail.symbol} detail={detail} />
+        <StockPriceChart
+          key={detail.symbol}
+          points={detail.sparkline.points}
+          candles={detail.candles}
+          trend={getTrend(detail.stat.change)}
+          label={`${detail.symbol} price chart`}
+        />
       </>
     );
   }

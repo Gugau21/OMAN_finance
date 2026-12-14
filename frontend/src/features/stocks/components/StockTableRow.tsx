@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { Sparkline } from '../../../components/charts/Sparkline';
+import { getTrend } from '../../../components/ui/trend';
 import { TrendText } from '../../../components/ui/TrendText';
 import {
   formatPrice,
   formatSignedNumber,
   formatSignedPercent,
   formatVolume,
-  getTrend,
-} from '../../../components/format/number';
+} from '../../../lib/format/number';
 import type { StockListItem } from '../model/stock';
 import { stockColumnClasses } from './stockTableColumns';
 

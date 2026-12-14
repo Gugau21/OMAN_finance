@@ -75,6 +75,26 @@ pages -> feature components -> reusable UI
 
 Infrastructure must never import pages or feature components.
 
+### Page and component contract
+
+- A page calls each feature data hook once and passes data, state, and callbacks
+  down as props. Feature components never call data hooks, API modules, or
+  STOMP: each data-hook call opens its own topic subscriptions and buffers.
+- A feature component that renders its own loading/error/empty states takes them
+  under the hook's names: `isPending: boolean`, `error: Error | null`, the data
+  as `T | null | undefined` (not defaulted to `[]` by the page), and
+  `onRetry: () => void`. Examples: `StockTable`, `MarketStatusIndicator`.
+- Components take only the fields they render (`StockPriceChart` takes
+  `points`, `candles`, `trend`, and `label`, not the whole `StockDetail`).
+- Feature components may use UI-only hooks (`useState`, `useMemo`).
+- Charts accept only the public input models from
+  `components/charts/model/chartTypes.ts` (`ChartPricePoint`, `ChartCandle`).
+- Recharts row types (`PriceChartDatum`, `CandleChartDatum`) and their
+  converters (`toPriceChartData`, `toCandleChartData`) live in
+  `components/charts/model/rechartsData.ts`. They are internal to
+  `components/charts/`: charts, tooltips, and bar shapes share them instead of
+  redeclaring the shape. `features/` and `pages/` must not import them.
+
 ## Module descriptions
 
 ### Application shell
@@ -127,12 +147,13 @@ Additional features use independent route groups, for example
 ```text
 src/components/ui/
   Button.tsx
-  Card.tsx
-  Table.tsx
-  Badge.tsx
+  SegmentedControl.tsx
+  Skeleton.tsx
+  TrendText.tsx
+  trend.ts            Trend type and getTrend(change)
 
 src/components/layouts/
-  PageLayout.tsx
+  AppHeader.tsx
   AppLayout.tsx
 ```
 
@@ -151,19 +172,36 @@ REST, or STOMP.
 
 ```text
 src/components/charts/
-  LineChart.tsx
+  PriceLineChart.tsx
   Sparkline.tsx
   CandleChart.tsx
-  VolumeChart.tsx
+  CandleTooltip.tsx
+  CandlestickShape.tsx
+  chartTheme.ts
+  model/chartTypes.ts     public inputs: ChartPricePoint, ChartCandle
+  model/rechartsData.ts   internal: PriceChartDatum, CandleChartDatum, toPriceChartData, toCandleChartData
 ```
 
 **Responsibilities**
 
 - Reusable chart rendering.
-- Time and price formatting.
 - Hover tooltips and accessible labels.
 
 Feature hooks provide chart-ready data. Charts must not fetch or subscribe.
+Time and price formatting comes from `src/lib/format/`.
+
+### Formatting
+
+**Files**
+
+```text
+src/lib/format/
+  number.ts   formatPrice, formatSignedNumber, formatSignedPercent, formatVolume
+  date.ts     formatMarketDate (New York trading day), formatTime
+```
+
+Pure `Intl` formatters shared by charts and feature components. Formatting holds
+no UI types; `Trend` lives in `components/ui/trend.ts`.
 
 ### Feedback
 
@@ -171,11 +209,12 @@ Feature hooks provide chart-ready data. Charts must not fetch or subscribe.
 
 ```text
 src/components/feedback/
-  Loading.tsx
   EmptyState.tsx
-  ErrorState.tsx
-  RetryButton.tsx
+  ErrorState.tsx      optional onRetry renders the Retry button
 ```
+
+Loading skeletons are feature-specific (`StockTableSkeleton`,
+`StockDetailSkeleton`) and built from `components/ui/Skeleton.tsx`.
 
 Every REST or realtime feature should present consistent loading, error,
 empty, stale, and retry states.
@@ -193,6 +232,7 @@ src/features/market/
   mappers/marketMapper.ts
   realtime/marketMessageParser.ts
   mocks/marketStatusMock.ts
+  components/MarketStatusIndicator.tsx
   tests/
 ```
 
@@ -230,6 +270,10 @@ src/features/stocks/
   mappers/stockListMapper.ts
   realtime/stockMessageParser.ts
   mocks/stockMocks.ts
+  components/StockTable.tsx
+  components/StockTableRow.tsx
+  components/StockTableSkeleton.tsx
+  components/stockTableColumns.ts
   tests/
 ```
 
@@ -279,8 +323,15 @@ src/features/stock_detail/
   mappers/stockDetailMapper.ts
   hooks/useStockDetail.ts
   mocks/stockDetailMocks.ts
+  components/StockDetailHeader.tsx
+  components/StockDetailSkeleton.tsx
+  components/StockPriceChart.tsx
   tests/
 ```
+
+`model/stock_detail.ts` defines `StockDetail` (`symbol`, `stat`, `sparkline`,
+`candles: ChartCandle[]`). It reuses `StockStat` and `Sparkline` from
+`features/stocks/model/stock.ts`, which owns the shared stock models.
 
 **Responsibilities**
 
@@ -534,6 +585,7 @@ features/<feature>/
   mappers/<feature>Mapper.ts
   hooks/use<Feature>.ts
   mocks/
+  components/   props-only feature UI (see "Page and component contract")
   tests/
 ```
 
@@ -681,7 +733,6 @@ frontend/src/
       mappers/
       mocks/
       components/
-      pages/
       tests/
 
     stocks/
@@ -692,7 +743,6 @@ frontend/src/
       mappers/
       mocks/
       components/
-      pages/
       tests/
 
     stock_detail/
@@ -702,7 +752,10 @@ frontend/src/
       hooks/
       mappers/
       mocks/
+      components/
       tests/
+
+  pages/              route pages: call data hooks, compose feature components
 
   lib/
     http/

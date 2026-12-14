@@ -1,19 +1,23 @@
 import { Skeleton } from '../../../components/ui/Skeleton';
-import { formatMarketDate } from '../../../components/format/date';
+import { formatMarketDate } from '../../../lib/format/date';
 import type { MarketStatus } from '../model/market';
 
 type MarketStatusIndicatorProps = {
   status: MarketStatus | null | undefined;
   isPending: boolean;
+  error: Error | null;
 };
 
-export function MarketStatusIndicator({ status, isPending }: MarketStatusIndicatorProps) {
+export function MarketStatusIndicator({ status, isPending, error }: MarketStatusIndicatorProps) {
   let dotClass = 'bg-gray-300';
   let label = 'Market status unavailable';
 
   if (isPending) {
     dotClass = 'animate-pulse bg-gray-300';
     label = 'Loading status…';
+  } else if (error) {
+    dotClass = 'bg-loss';
+    label = 'Could not load market status';
   } else if (status) {
     dotClass = status.isOpen ? 'bg-gain' : 'bg-neutral-trend';
     label = status.isOpen ? 'US markets open' : 'US markets closed';
@@ -28,6 +32,7 @@ export function MarketStatusIndicator({ status, isPending }: MarketStatusIndicat
       {isPending ? (
         <Skeleton className="mt-1 h-3 w-24" />
       ) : (
+        !error &&
         status && (
           <span className="mt-0.5 text-xs text-gray-500">{formatMarketDate(status.timestamp)}</span>
         )

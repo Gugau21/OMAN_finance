@@ -1,16 +1,14 @@
 import { chartTheme } from './chartTheme';
+import type { CandleChartDatum } from './model/rechartsData';
 
+// recharts injects the bar geometry and the row as `payload` when the element is
+// passed as `<Bar shape={...} />`; all are absent on the initial element.
 type CandlestickShapeProps = {
   x?: number;
   y?: number;
   width?: number;
   height?: number;
-  payload?: {
-    open: number;
-    close: number;
-    high: number;
-    low: number;
-  };
+  payload?: CandleChartDatum;
 };
 
 export function CandlestickShape({ x, y, width, height, payload }: CandlestickShapeProps) {

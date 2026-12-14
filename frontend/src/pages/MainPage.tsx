@@ -11,7 +11,11 @@ export function MainPage() {
     <>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-bold text-gray-900">The market, at a glance.</h1>
-        <MarketStatusIndicator status={marketStatus.data} isPending={marketStatus.isPending} />
+        <MarketStatusIndicator
+          status={marketStatus.data}
+          isPending={marketStatus.isPending}
+          error={marketStatus.error}
+        />
       </div>
 
       <section className="flex flex-col gap-3" aria-labelledby="explore-stocks-heading">
@@ -19,9 +23,9 @@ export function MainPage() {
           Explore stocks
         </h2>
         <StockTable
-          stocks={stockList.data ?? []}
-          isLoading={stockList.isPending}
-          hasError={stockList.error !== null}
+          stocks={stockList.data}
+          isPending={stockList.isPending}
+          error={stockList.error}
           onRetry={() => void stockList.retry()}
         />
       </section>

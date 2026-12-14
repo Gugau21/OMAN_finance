@@ -1,11 +1,5 @@
 import { formatMarketDate } from './date';
-import {
-  formatPrice,
-  formatSignedNumber,
-  formatSignedPercent,
-  formatVolume,
-  getTrend,
-} from './number';
+import { formatPrice, formatSignedNumber, formatSignedPercent, formatVolume } from './number';
 
 describe('number formatting', () => {
   it('formats prices with currency and thousands separators', () => {
@@ -25,12 +19,6 @@ describe('number formatting', () => {
     expect(formatVolume(1843200)).toBe('1.8M');
     expect(formatVolume(12500)).toBe('12.5K');
     expect(formatVolume(950)).toBe('950');
-  });
-
-  it('derives the trend from the change sign', () => {
-    expect(getTrend(1)).toBe('up');
-    expect(getTrend(-1)).toBe('down');
-    expect(getTrend(0)).toBe('flat');
   });
 });
 
