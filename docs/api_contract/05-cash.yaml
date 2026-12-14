@@ -1,0 +1,157 @@
+openapi: 3.0.3
+info:
+  title: OMAN Finance — Cash (Story 11)
+  version: 0.2.0
+  description: |
+    Duplicated from `docs/api_contract.yaml` for review.
+    Covers:
+    - Story 11: Deposit and withdraw demo money
+
+servers:
+  - url: http://localhost
+    description: Through Nginx (dev and prod profiles)
+  - url: http://localhost:8080
+    description: Backend container directly (dev only)
+
+security: []
+
+paths:
+  /api/cash/deposits:
+    post:
+      tags: [Cash]
+      operationId: deposit
+      summary: Deposit demo money
+      description: |
+        Adds the amount to the cash balance. At most 100,000.00 USD per
+        deposit.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepositRequest"
+      responses:
+        "200":
+          description: Money deposited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashTransaction"
+              example:
+                type: DEPOSIT
+                amount: 1000.00
+                cashBalance: 1250.50
+                timestamp: "2026-12-04T18:30:00Z"
+        "400":
+          $ref: "./errors.yaml#/components/responses/ValidationFailed"
+        "401":
+          $ref: "./errors.yaml#/components/responses/NotAuthenticated"
+
+  /api/cash/withdrawals:
+    post:
+      tags: [Cash]
+      operationId: withdraw
+      summary: Withdraw demo money
+      description: |
+        Takes the amount from the cash balance. The amount cannot be larger
+        than the cash balance.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WithdrawalRequest"
+      responses:
+        "200":
+          description: Money withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashTransaction"
+              example:
+                type: WITHDRAWAL
+                amount: 250.50
+                cashBalance: 1000.00
+                timestamp: "2026-12-04T18:30:00Z"
+        "400":
+          $ref: "./errors.yaml#/components/responses/ValidationFailed"
+        "401":
+          $ref: "./errors.yaml#/components/responses/NotAuthenticated"
+        "422":
+          description: |
+            The amount is larger than the cash balance. Nothing changed.
+            `code` is `INSUFFICIENT_CASH` and `cashBalance` is the maximum
+            that can be withdrawn.
+          content:
+            application/json:
+              schema:
+                $ref: "./errors.yaml#/components/schemas/ApiError"
+              example:
+                timestamp: "2026-12-04T18:30:00.000+00:00"
+                status: 422
+                error: Unprocessable Entity
+                path: /api/cash/withdrawals
+                code: INSUFFICIENT_CASH
+                message: You can withdraw at most 1000.00 USD
+                cashBalance: 1000.00
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: SESSION
+      description: Session cookie set by `POST /api/auth/login` and `POST /api/auth/register`.
+
+  schemas:
+    CashAmount:
+      type: number
+      format: double
+      description: Amount in USD with at most 2 decimal places.
+      minimum: 0.01
+      multipleOf: 0.01
+      example: 1000.00
+
+    DepositRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/CashAmount"
+          maximum: 100000
+
+    WithdrawalRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          $ref: "#/components/schemas/CashAmount"
+
+    CashTransaction:
+      type: object
+      description: Confirmation of a deposit or withdrawal.
+      required: [type, amount, cashBalance, timestamp]
+      properties:
+        type:
+          type: string
+          enum: [DEPOSIT, WITHDRAWAL]
+        amount:
+          type: number
+          format: double
+          description: Amount deposited or withdrawn in USD.
+          example: 1000.00
+        cashBalance:
+          type: number
+          format: double
+          description: Cash balance after the transaction in USD.
+          example: 1250.50
+        timestamp:
+          type: string
+          format: date-time
+          description: When the transaction was saved.
+          example: "2026-12-04T18:30:00Z"
