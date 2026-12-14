@@ -1,0 +1,168 @@
+# Shared error schemas and error responses referenced by all split contract files.
+# Duplicated from docs/api_contract.yaml for easier review.
+
+components:
+  schemas:
+    Error:
+      type: object
+      description: |
+        Spring Boot's default error body, returned for every
+        `ResponseStatusException` and for unhandled errors.
+      required: [timestamp, status, error, path]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: When the error happened.
+          example: "2026-11-02T12:45:00.000+00:00"
+        status:
+          type: integer
+          description: HTTP status code.
+          example: 404
+        error:
+          type: string
+          description: Reason phrase of the HTTP status.
+          example: Not Found
+        path:
+          type: string
+          description: Path of the request that failed.
+          example: /api/stocks/XYZ/candles
+
+    ApiError:
+      description: |
+        `Error` with a machine-readable `code` and a `message`. Some codes
+        add one of the optional fields.
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: |
+                - `VALIDATION_FAILED` (400): the request body breaks the
+                  schema; `fieldErrors` says where.
+                - `INVALID_CREDENTIALS` (401): wrong email or password.
+                - `NOT_AUTHENTICATED` (401): no session, or it ended.
+                - `EMAIL_ALREADY_REGISTERED` (409)
+                - `WRONG_CURRENT_PASSWORD` (422)
+                - `RESET_TOKEN_INVALID` (422): the reset token is unknown,
+                  expired or already used.
+                - `INSUFFICIENT_CASH` (422): adds `cashBalance`.
+                - `INSUFFICIENT_SHARES` (422): adds `quantityOwned`.
+              enum:
+                - VALIDATION_FAILED
+                - INVALID_CREDENTIALS
+                - NOT_AUTHENTICATED
+                - EMAIL_ALREADY_REGISTERED
+                - WRONG_CURRENT_PASSWORD
+                - RESET_TOKEN_INVALID
+                - INSUFFICIENT_CASH
+                - INSUFFICIENT_SHARES
+            message:
+              type: string
+              description: English text that can be shown to the user.
+            fieldErrors:
+              type: array
+              items:
+                $ref: "#/components/schemas/FieldError"
+            cashBalance:
+              type: number
+              format: double
+              description: Current cash balance in USD.
+            quantityOwned:
+              type: integer
+              format: int32
+              description: Shares of the stock the user owns.
+
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: Name of the request body property.
+          example: password
+        message:
+          type: string
+          example: Must contain at least one letter and one digit
+
+  responses:
+    StockNotFound:
+      description: The symbol is not one of the tracked stocks.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            timestamp: "2026-11-02T12:45:00.000+00:00"
+            status: 404
+            error: Not Found
+            path: /api/stocks/XYZ/candles
+
+    ServiceUnavailable:
+      description: |
+        Market data is not available yet, for example because the backend
+        cannot reach Alpaca or has not finished loading the data at startup.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            timestamp: "2026-11-02T12:45:00.000+00:00"
+            status: 503
+            error: Service Unavailable
+            path: /api/stocks/sparkline
+
+    ValidationFailed:
+      description: |
+        The request body is missing, is not valid JSON or breaks the schema.
+        Nothing changed. `code` is `VALIDATION_FAILED`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            timestamp: "2026-12-04T18:30:00.000+00:00"
+            status: 400
+            error: Bad Request
+            path: /api/auth/register
+            code: VALIDATION_FAILED
+            message: The request is invalid
+            fieldErrors:
+              - field: password
+                message: Must contain at least one letter and one digit
+
+    NotAuthenticated:
+      description: |
+        The request has no valid session: the user is not logged in, logged
+        out, or the session ended. The frontend sends the user to the login
+        page. `code` is `NOT_AUTHENTICATED`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            timestamp: "2026-12-04T18:30:00.000+00:00"
+            status: 401
+            error: Unauthorized
+            path: /api/portfolio
+            code: NOT_AUTHENTICATED
+            message: Please log in
+
+    ResetTokenInvalid:
+      description: |
+        The reset token is unknown, expired or already used. The frontend
+        shows an error and offers to send a new link. `code` is
+        `RESET_TOKEN_INVALID`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+          example:
+            timestamp: "2026-12-04T18:30:00.000+00:00"
+            status: 422
+            error: Unprocessable Entity
+            path: /api/auth/password-reset/confirm
+            code: RESET_TOKEN_INVALID
+            message: This link has expired or was already used

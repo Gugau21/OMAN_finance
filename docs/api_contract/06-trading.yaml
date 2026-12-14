@@ -1,0 +1,218 @@
+openapi: 3.0.3
+info:
+  title: OMAN Finance — Trading (Stories 12, 13)
+  version: 0.2.0
+  description: |
+    Duplicated from `docs/api_contract.yaml` for review.
+    Covers:
+    - Story 12: Buy stocks (`POST /api/trades/buy`)
+    - Story 13: Sell stocks (`POST /api/trades/sell`)
+
+    Grouped together because both share `TradeRequest` and `Trade`.
+
+servers:
+  - url: http://localhost
+    description: Through Nginx (dev and prod profiles)
+  - url: http://localhost:8080
+    description: Backend container directly (dev only)
+
+security: []
+
+paths:
+  /api/trades/buy:
+    post:
+      tags: [Trading]
+      operationId: buyStock
+      summary: Buy shares of a stock
+      description: |
+        Buys `quantity` shares at the latest price the server has when the
+        request runs, which can differ from the price the form showed. Trades
+        are also allowed while the market is closed, at the last price of the
+        previous session.
+
+        `total` is `price × quantity`. The trade is recorded and the cash
+        balance goes down by `total` in one database transaction: either both
+        are saved or neither is.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TradeRequest"
+      responses:
+        "200":
+          description: Shares bought
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trade"
+              example:
+                side: BUY
+                symbol: AAPL
+                quantity: 3
+                price: 231.42
+                total: 694.26
+                cashBalance: 305.74
+                quantityOwned: 5
+                timestamp: "2026-12-04T18:30:00Z"
+        "400":
+          $ref: "./errors.yaml#/components/responses/ValidationFailed"
+        "401":
+          $ref: "./errors.yaml#/components/responses/NotAuthenticated"
+        "404":
+          $ref: "./errors.yaml#/components/responses/StockNotFound"
+        "422":
+          description: |
+            The cash balance is lower than `total`. Nothing was bought.
+            `code` is `INSUFFICIENT_CASH` and `cashBalance` is the current
+            balance.
+          content:
+            application/json:
+              schema:
+                $ref: "./errors.yaml#/components/schemas/ApiError"
+              example:
+                timestamp: "2026-12-04T18:30:00.000+00:00"
+                status: 422
+                error: Unprocessable Entity
+                path: /api/trades/buy
+                code: INSUFFICIENT_CASH
+                message: Not enough cash. Your balance is 305.74 USD
+                cashBalance: 305.74
+        "503":
+          $ref: "./errors.yaml#/components/responses/ServiceUnavailable"
+
+  /api/trades/sell:
+    post:
+      tags: [Trading]
+      operationId: sellStock
+      summary: Sell shares of a stock
+      description: |
+        Sells `quantity` shares at the latest price the server has when the
+        request runs. Trades are also allowed while the market is closed, at
+        the last price of the previous session.
+
+        `total` is `price × quantity`, the proceeds. Each trade is recorded
+        separately, and the cash balance goes up by `total` in the same
+        database transaction: either both are saved or neither is. Sells
+        consume previously bought shares in FIFO order (oldest purchases
+        first), so the remaining holding's `invested` amount is the total
+        paid for the unsold shares. Selling the last share removes the stock
+        from the portfolio.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TradeRequest"
+      responses:
+        "200":
+          description: Shares sold
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trade"
+              example:
+                side: SELL
+                symbol: AAPL
+                quantity: 5
+                price: 231.42
+                total: 1157.10
+                cashBalance: 1462.84
+                quantityOwned: 0
+                timestamp: "2026-12-04T18:30:00Z"
+        "400":
+          $ref: "./errors.yaml#/components/responses/ValidationFailed"
+        "401":
+          $ref: "./errors.yaml#/components/responses/NotAuthenticated"
+        "404":
+          $ref: "./errors.yaml#/components/responses/StockNotFound"
+        "422":
+          description: |
+            `quantity` is larger than the number of shares owned. Nothing was
+            sold. `code` is `INSUFFICIENT_SHARES` and `quantityOwned` is the
+            number of shares owned (0 if none).
+          content:
+            application/json:
+              schema:
+                $ref: "./errors.yaml#/components/schemas/ApiError"
+              example:
+                timestamp: "2026-12-04T18:30:00.000+00:00"
+                status: 422
+                error: Unprocessable Entity
+                path: /api/trades/sell
+                code: INSUFFICIENT_SHARES
+                message: You own only 5 shares of AAPL
+                quantityOwned: 5
+        "503":
+          $ref: "./errors.yaml#/components/responses/ServiceUnavailable"
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: SESSION
+      description: Session cookie set by `POST /api/auth/login` and `POST /api/auth/register`.
+
+  schemas:
+    TradeRequest:
+      type: object
+      required: [symbol, quantity]
+      properties:
+        symbol:
+          type: string
+          maxLength: 16
+          description: Symbol of a tracked stock.
+          example: AAPL
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Number of whole shares to buy or sell.
+          example: 3
+
+    Trade:
+      type: object
+      description: Confirmation of a buy or sell.
+      required: [side, symbol, quantity, price, total, cashBalance, quantityOwned, timestamp]
+      properties:
+        side:
+          type: string
+          enum: [BUY, SELL]
+        symbol:
+          type: string
+          example: AAPL
+        quantity:
+          type: integer
+          format: int32
+          description: Number of shares bought or sold.
+          example: 3
+        price:
+          type: number
+          format: double
+          description: Price per share the trade used, in USD.
+          example: 231.42
+        total:
+          type: number
+          format: double
+          description: "`price × quantity`: the cost of a buy or the proceeds of a sell, in USD."
+          example: 694.26
+        cashBalance:
+          type: number
+          format: double
+          description: Cash balance after the trade, in USD.
+          example: 305.74
+        quantityOwned:
+          type: integer
+          format: int32
+          description: Shares of this stock owned after the trade. 0 when the last share was sold.
+          example: 5
+        timestamp:
+          type: string
+          format: date-time
+          description: When the trade was saved.
+          example: "2026-12-04T18:30:00Z"
