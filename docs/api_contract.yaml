@@ -6,8 +6,9 @@ info:
     REST API of the OMAN Finance paper trading platform, iteration 2.
 
     The REST endpoints return the initial state when the app loads or the page
-    is reopened. After that the frontend keeps the market data up to date
-    through the STOMP topics described in `stomp_contract.yaml`.
+    is reopened. After that the frontend keeps the market data and portfolio
+    up to date through the STOMP destinations described in
+    `stomp_contract.yaml`.
 
     Conventions:
     - A stock is identified by its `symbol` (e.g. `AAPL`).
@@ -571,10 +572,10 @@ paths:
         Returns the summary (cash, invested, value, profit/loss) and every
         stock the user owns, valued at the latest price the server has.
 
-        To keep the values current every minute, the frontend recomputes
-        them from each `/topic/stocks/stat` message with the formulas given
-        in `Holding` and `PortfolioSummary`, or calls this endpoint again.
-        There is no user-specific STOMP topic.
+        To keep the values current every minute (and after trades or cash
+        transactions), the frontend subscribes to `/user/queue/portfolio` over
+        STOMP (`stomp_contract.yaml`), which pushes the recalculated
+        `Portfolio` snapshot directly.
       security:
         - sessionCookie: []
       responses:
@@ -1142,11 +1143,7 @@ components:
 
     PortfolioSummary:
       type: object
-      description: |
-        Totals over all holdings. When a holding's price changes, the
-        frontend recomputes `holdingsValue` as the sum of the holdings'
-        `value`, then `totalValue`, `profitLoss` and `profitLossPercent` with
-        the formulas below.
+      description: Totals over all holdings, computed by the backend.
       required:
         [cashBalance, totalInvested, holdingsValue, totalValue, profitLoss, profitLossPercent]
       properties:
@@ -1185,11 +1182,7 @@ components:
 
     Holding:
       type: object
-      description: |
-        The shares of one stock the user owns. When a new `StockStat` for
-        the symbol arrives, the frontend sets `price` to its `price` and
-        recomputes `value`, `profitLoss` and `profitLossPercent` with the
-        formulas below.
+      description: The shares of one stock the user owns, valued by the backend at the latest price.
       required:
         [symbol, name, quantity, invested, averagePrice, price, value, profitLoss, profitLossPercent]
       properties:
