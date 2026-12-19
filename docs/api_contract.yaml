@@ -549,9 +549,7 @@ paths:
         "401":
           $ref: "#/components/responses/NotAuthenticated"
         "422":
-          description: |
-            The amount is larger than the cash balance. Nothing changed.
-            `cashBalance` is the maximum that can be withdrawn.
+          description: The amount is larger than the cash balance. Nothing changed.
           content:
             application/json:
               schema:
@@ -562,8 +560,7 @@ paths:
                 error: Unprocessable Entity
                 path: /api/cash/withdrawal
                 code: INSUFFICIENT_CASH
-                message: You can withdraw at most 1000.00 USD
-                cashBalance: 1000.00
+                message: Not enough cash
 
   /api/portfolio:
     get:
@@ -637,9 +634,7 @@ paths:
         "404":
           $ref: "#/components/responses/StockNotFound"
         "422":
-          description: |
-            The cash balance is lower than `total`. Nothing was bought.
-            `cashBalance` is the current balance.
+          description: The cash balance is lower than `total`. Nothing was bought.
           content:
             application/json:
               schema:
@@ -650,8 +645,7 @@ paths:
                 error: Unprocessable Entity
                 path: /api/trades/buy
                 code: INSUFFICIENT_CASH
-                message: Not enough cash. Your balance is 305.74 USD
-                cashBalance: 305.74
+                message: Not enough cash
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -1362,7 +1356,7 @@ components:
                 - `WRONG_CURRENT_PASSWORD` (422)
                 - `RESET_TOKEN_INVALID` (422): the reset token is unknown,
                   expired or already used.
-                - `INSUFFICIENT_CASH` (422): adds `cashBalance`.
+                - `INSUFFICIENT_CASH` (422)
                 - `INSUFFICIENT_SHARES` (422): adds `quantityOwned`.
               enum:
                 - VALIDATION_FAILED
@@ -1380,10 +1374,6 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/FieldError"
-            cashBalance:
-              type: number
-              format: double
-              description: Current cash balance in USD.
             quantityOwned:
               type: integer
               format: int32
