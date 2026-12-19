@@ -39,10 +39,6 @@ info:
       requests.
     - Responses of private endpoints carry `Cache-Control: no-store`, so the
       browser's Back button never shows private data after logout.
-    - Endpoints that set a password (`POST /api/auth/register`,
-      `POST /api/auth/password-reset/confirm`, `PUT /api/account/password`)
-      require `confirmPassword` and return `400` (`VALIDATION_FAILED`) if it
-      does not match.
 
     Errors:
     - The market endpoints use Spring Boot's default error body (the `Error`
@@ -70,7 +66,7 @@ tags:
   - name: Account
     description: The logged-in user's account
   - name: Cash
-    description: Depositing and withdrawing demo money
+    description: Cash balance, deposit/withdrawal totals, depositing and withdrawing demo money
   - name: Portfolio
     description: The logged-in user's holdings and their value
   - name: Trading
@@ -258,9 +254,7 @@ paths:
         "400":
           $ref: "#/components/responses/ValidationFailed"
         "409":
-          description: |
-            An account with this email already exists. `code` is
-            `EMAIL_ALREADY_REGISTERED`.
+          description: An account with this email already exists.
           content:
             application/json:
               schema:
@@ -302,8 +296,7 @@ paths:
         "401":
           description: |
             The email is not registered or the password is wrong. The
-            response is the same in both cases. `code` is
-            `INVALID_CREDENTIALS`.
+            response is the same in both cases.
           content:
             application/json:
               schema:
@@ -455,8 +448,7 @@ paths:
           $ref: "#/components/responses/NotAuthenticated"
         "422":
           description: |
-            `currentPassword` is wrong. Nothing changed. `code` is
-            `WRONG_CURRENT_PASSWORD`.
+            `currentPassword` is wrong. Nothing changed.
           content:
             application/json:
               schema:
@@ -469,7 +461,29 @@ paths:
                 code: WRONG_CURRENT_PASSWORD
                 message: The current password is wrong
 
-  /api/cash/deposits:
+  /api/cash:
+    get:
+      tags: [Cash]
+      operationId: getCash
+      summary: Get the cash balance and net withdrawn amount
+      description: |
+        Returns the logged-in user's current demo cash balance along with
+        `netWithdrawn` (`withdrawals - deposits`: positive if more was
+        withdrawn than deposited, negative otherwise). Does not depend on
+        live market data, so it works even when Alpaca is unavailable.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Cash summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashSummary"
+        "401":
+          $ref: "#/components/responses/NotAuthenticated"
+
+  /api/cash/deposit:
     post:
       tags: [Cash]
       operationId: deposit
@@ -502,7 +516,7 @@ paths:
         "401":
           $ref: "#/components/responses/NotAuthenticated"
 
-  /api/cash/withdrawals:
+  /api/cash/withdrawal:
     post:
       tags: [Cash]
       operationId: withdraw
@@ -537,8 +551,7 @@ paths:
         "422":
           description: |
             The amount is larger than the cash balance. Nothing changed.
-            `code` is `INSUFFICIENT_CASH` and `cashBalance` is the maximum
-            that can be withdrawn.
+            `cashBalance` is the maximum that can be withdrawn.
           content:
             application/json:
               schema:
@@ -547,7 +560,7 @@ paths:
                 timestamp: "2026-12-04T18:30:00.000+00:00"
                 status: 422
                 error: Unprocessable Entity
-                path: /api/cash/withdrawals
+                path: /api/cash/withdrawal
                 code: INSUFFICIENT_CASH
                 message: You can withdraw at most 1000.00 USD
                 cashBalance: 1000.00
@@ -626,8 +639,7 @@ paths:
         "422":
           description: |
             The cash balance is lower than `total`. Nothing was bought.
-            `code` is `INSUFFICIENT_CASH` and `cashBalance` is the current
-            balance.
+            `cashBalance` is the current balance.
           content:
             application/json:
               schema:
@@ -693,8 +705,7 @@ paths:
         "422":
           description: |
             `quantity` is larger than the number of shares owned. Nothing was
-            sold. `code` is `INSUFFICIENT_SHARES` and `quantityOwned` is the
-            number of shares owned (0 if none).
+            sold. `quantityOwned` is the number of shares owned (0 if none).
           content:
             application/json:
               schema:
@@ -979,7 +990,7 @@ components:
 
     RegisterRequest:
       type: object
-      required: [name, email, password, confirmPassword]
+      required: [name, email, password]
       properties:
         name:
           type: string
@@ -991,11 +1002,6 @@ components:
           $ref: "#/components/schemas/Email"
         password:
           $ref: "#/components/schemas/NewPassword"
-        confirmPassword:
-          type: string
-          description: Must match `password`, otherwise `400` (`VALIDATION_FAILED`) with a `fieldErrors` entry for `confirmPassword`.
-          minLength: 1
-          example: hunter2024
 
     LoginRequest:
       type: object
@@ -1005,7 +1011,7 @@ components:
           $ref: "#/components/schemas/Email"
         password:
           type: string
-          description: Not checked against the password rules, so old passwords still work.
+          description: Not checked against the password rules.
           minLength: 1
           example: hunter2024
 
@@ -1028,7 +1034,7 @@ components:
 
     PasswordResetConfirm:
       type: object
-      required: [token, newPassword, confirmPassword]
+      required: [token, newPassword]
       properties:
         token:
           type: string
@@ -1037,15 +1043,10 @@ components:
           example: 7Qm2v9XkPz0bL4sR8tY1wE6uH3jN5cA
         newPassword:
           $ref: "#/components/schemas/NewPassword"
-        confirmPassword:
-          type: string
-          description: Must match `newPassword`, otherwise `400` (`VALIDATION_FAILED`) with a `fieldErrors` entry for `confirmPassword`.
-          minLength: 1
-          example: hunter2024
 
     ChangePasswordRequest:
       type: object
-      required: [currentPassword, newPassword, confirmPassword]
+      required: [currentPassword, newPassword]
       properties:
         currentPassword:
           type: string
@@ -1053,11 +1054,6 @@ components:
           example: hunter2024
         newPassword:
           $ref: "#/components/schemas/NewPassword"
-        confirmPassword:
-          type: string
-          description: Must match `newPassword`, otherwise `400` (`VALIDATION_FAILED`) with a `fieldErrors` entry for `confirmPassword`.
-          minLength: 1
-          example: hunter2024
 
     Account:
       type: object
@@ -1076,6 +1072,25 @@ components:
           format: date-time
           description: When the account was created.
           example: "2026-12-04T18:30:00Z"
+
+    CashSummary:
+      type: object
+      description: Current demo cash balance and net withdrawn amount.
+      required: [cashBalance, netWithdrawn]
+      properties:
+        cashBalance:
+          type: number
+          format: double
+          description: Current demo cash balance in USD.
+          example: 1250.50
+        netWithdrawn:
+          type: number
+          format: double
+          description: |
+            Total withdrawn minus total deposited, in USD. Positive when the
+            user has withdrawn more than deposited, negative when more was
+            deposited than withdrawn.
+          example: -1749.50
 
     DepositRequest:
       type: object
@@ -1416,7 +1431,7 @@ components:
     ValidationFailed:
       description: |
         The request body is missing, is not valid JSON or breaks the schema.
-        Nothing changed. `code` is `VALIDATION_FAILED`.
+        Nothing changed.
       content:
         application/json:
           schema:
@@ -1436,7 +1451,7 @@ components:
       description: |
         The request has no valid session: the user is not logged in, logged
         out, or the session ended. The frontend sends the user to the login
-        page. `code` is `NOT_AUTHENTICATED`.
+        page.
       content:
         application/json:
           schema:
@@ -1452,8 +1467,7 @@ components:
     ResetTokenInvalid:
       description: |
         The reset token is unknown, expired or already used. The frontend
-        shows an error and offers to send a new link. `code` is
-        `RESET_TOKEN_INVALID`.
+        shows an error and offers to send a new link.
       content:
         application/json:
           schema:

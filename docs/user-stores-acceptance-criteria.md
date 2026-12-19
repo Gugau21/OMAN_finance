@@ -28,10 +28,9 @@
 
 **Acceptance criteria:**
 
-- A registration form asks for name, email, password and password confirmation
+- A registration form asks for name, email and password
 - Email must be a valid format and not already registered; if it is, show "An account with this email already exists"
 - Password must be at least 8 characters with at least one letter and one digit. The rules are shown on the form before submitting
-- Password and confirmation must match, or an error is shown
 - A new account starts with a demo cash balance of 0 USD
 - After registering, the user is logged in and taken to the stock list page
 
