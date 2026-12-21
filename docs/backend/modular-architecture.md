@@ -8,35 +8,78 @@ Component diagrams and the notes for each module:
 
 ## 1. Module Overview
 
-Arrows show the direction data flows.
+Arrows show dependencies (`A --> B` means `A` depends on `B`).
 
 ```mermaid
-flowchart LR
-    alpaca["Alpaca<br/>Market Data WS + REST"]
-    browser["Browser<br/>React app"]
-    pg[("PostgreSQL<br/>Stock")]
-    redisBars[("Redis<br/>bars:{symbol}")]
-    redisCandles[("Redis<br/>candles:{symbol}")]
+%%{init: {"flowchart": {"nodeSpacing": 60, "rankSpacing": 65, "subGraphTitleMargin": {"bottom": 12}}}}%%
+flowchart TB
+    browser["Browser<br/><i>React app</i>"]
 
     subgraph backend["Backend (Spring Boot)"]
-        ingestion["MarketIngestion<br/><i>incl. MarketStatusTracker</i>"]
-        buffer["CandleBuffer"]
-        calc["MarketMetrics"]
-        feed["MarketFeed"]
+        subgraph market["Market Data"]
+            feed["MarketFeed"]
+            calc["MarketMetrics"]
+            buffer["CandleBuffer"]
+            ingestion["MarketIngestion<br/><i>incl. MarketStatusTracker</i>"]
+            stocks["Stocks"]
+        end
+
+        subgraph userDomain["Trading & Watchlist"]
+            portfolio["PortfolioSnapshot"]
+            trading["Trading"]
+            pins["Pins"]
+        end
+
+        subgraph authDomain["Identity"]
+            account["Account<br/><i>account + auth</i>"]
+            email["Email"]
+        end
     end
 
-    alpaca -->|"WS: minute bars"| ingestion
-    alpaca -->|"REST: /v2/clock<br/>/v2/stocks/bars"| ingestion
-    pg -->|"symbols"| ingestion
-    ingestion <-->|"raw bars"| redisBars
+    alpaca["Alpaca<br/><i>WS + REST</i>"]
+    redis[("Redis")]
+    pg[("PostgreSQL")]
+    smtp["SMTP Server"]
 
-    ingestion -->|"streamBars()<br/>getBars(request)<br/>getTrackedStocks()<br/>getMarketStatus()"| buffer
-    buffer <-->|"candles"| redisCandles
-    buffer -->|"streamCandles()<br/>getLastCandles(symbol, 60)"| calc
-    calc -->|"streamStockStats()<br/>getStockStats(symbol)<br/>streamPricePoints()<br/>getPricePoints(symbol)"| feed
-    buffer -->|"streamCandles()<br/>getLastCandles(symbol, 60)"| feed
-    ingestion -->|"getTrackedStocks()<br/>getMarketStatus()"| feed
-    feed <-->|"REST /api/*<br/>STOMP /ws"| browser
+    browser -->|"REST /api/market/*, /api/stocks/*<br/>STOMP /topic/*"| feed
+    browser -->|"REST /api/portfolio<br/>STOMP /user/queue/portfolio"| portfolio
+    browser -->|"REST /api/cash/*, /api/trades/*"| trading
+    browser -->|"REST /api/pins/*"| pins
+    browser -->|"REST /api/auth/*, /api/account/*"| account
+
+    feed -->|"getMarketStatus()<br/>streamMarketStatus()"| ingestion
+    feed -->|"streamCandles()<br/>getLastCandles(symbol, 60)"| buffer
+    feed -->|"streamStockStats()<br/>getStockStat(symbol)<br/>streamPricePoints()<br/>getPricePoints(symbol)"| calc
+    feed -->|"getTrackedStocks()<br/>getStock(symbol)"| stocks
+
+    calc -->|"streamCandles()<br/>getLastCandles(symbol, 60)"| buffer
+    buffer -->|"streamBars()<br/>getBars(request)<br/>getMarketStatus()"| ingestion
+    buffer -->|"getTrackedStocks()"| stocks
+    ingestion -->|"getTrackedStocks()"| stocks
+
+    portfolio -->|"getCash()<br/>getHoldings()<br/>streamChanges()"| trading
+    portfolio -->|"getStockStat(symbol)<br/>streamStockStats()"| calc
+    portfolio -->|"getStock(symbol)"| stocks
+
+    trading -->|"getStockStat(symbol)"| calc
+    trading -->|"getStock(symbol)"| stocks
+    pins -->|"getStock(symbol)"| stocks
+
+    account -->|"sendPasswordReset()"| email
+
+    ingestion --->|"WS: minute bars<br/>REST: /v2/clock, /v2/stocks/bars"| alpaca
+    ingestion --->|"bars:{symbol}"| redis
+    buffer -->|"candles:{symbol}"| redis
+    stocks -->|"Stock"| pg
+    trading -->|"Cash, Trade"| pg
+    pins -->|"Pin"| pg
+    account -->|"User, ResetToken"| pg
+    email --->|"SMTP"| smtp
+
+    style backend fill:#808080,fill-opacity:0.05,stroke:#737373,stroke-width:1.5px
+    style market fill:#808080,fill-opacity:0.08,stroke:#737373,stroke-width:1.2px,stroke-dasharray:5 5
+    style userDomain fill:#808080,fill-opacity:0.08,stroke:#737373,stroke-width:1.2px,stroke-dasharray:5 5
+    style authDomain fill:#808080,fill-opacity:0.08,stroke:#737373,stroke-width:1.2px,stroke-dasharray:5 5
 ```
 
 ## 2. Module Descriptions
