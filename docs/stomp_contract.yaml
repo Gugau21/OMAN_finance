@@ -1,18 +1,21 @@
 asyncapi: 3.1.0
 info:
   title: OMAN Finance STOMP API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    Live updates pushed from the backend to the frontend over STOMP, iteration 1.
+    Live updates pushed from the backend to the frontend over STOMP, iteration 2.
 
     The frontend loads the initial state through the REST API
-    (`api_contract.yaml`) and keeps it up to date with the topics below. The
-    payload schemas are shared with the REST API.
+    (`api_contract.yaml`) and keeps it up to date with the destinations below.
+    The payload schemas are shared with the REST API.
 
     Connection:
     - STOMP 1.2 over a plain WebSocket at `/ws` (no SockJS).
-    - There are no users in this iteration, so the `CONNECT` frame carries no
-      credentials.
+    - Public market topics (`/topic/...`) work without logging in.
+    - User-specific destinations (`/user/queue/...`) require a valid `SESSION`
+      cookie on the WebSocket HTTP upgrade handshake (sent automatically by the
+      browser). After logging in or logging out, the frontend reconnects `/ws`
+      so the server binds the socket to the updated session.
     - Heart-beats are `10000,10000`. Nginx closes a WebSocket after 10 minutes
       without traffic, and the stock topics are silent while the market is
       closed.
@@ -23,6 +26,9 @@ info:
     - Each stock gets one update per minute, when the candle for that minute
       arrives from Alpaca. The candle is saved before it is published, so
       REST and STOMP never disagree.
+    - `/user/queue/portfolio` pushes the recalculated `Portfolio` snapshot to
+      the logged-in user whenever a price tick affects one of their holdings,
+      or when they deposit, withdraw, buy, or sell.
     - Nothing is replayed. A message is not sent again to a client that was
       disconnected or not yet subscribed, and subscribing does not send the
       current value.
@@ -116,6 +122,23 @@ channels:
       stockCandle:
         $ref: "#/components/messages/StockCandle"
 
+  portfolio:
+    address: /user/queue/portfolio
+    title: Portfolio of the logged-in user
+    description: |
+      Publishes the full `Portfolio` snapshot (summary and holdings, same
+      payload as `GET /api/portfolio`) to the logged-in user whenever a new
+      one-minute price arrives for a stock they own, or after they deposit,
+      withdraw, buy, or sell.
+
+      Each message replaces the client's portfolio state directly, so the
+      frontend does not need to recompute holding values, profit/loss, return
+      percentages, or summary totals. Requires a valid `SESSION` cookie on the
+      WebSocket handshake.
+    messages:
+      portfolio:
+        $ref: "#/components/messages/Portfolio"
+
 operations:
   publishMarketStatus:
     action: send
@@ -156,6 +179,14 @@ operations:
       $ref: "#/channels/stockCandles"
     messages:
       - $ref: "#/channels/stockCandles/messages/stockCandle"
+
+  publishPortfolio:
+    action: send
+    summary: Publish the updated portfolio of a logged-in user
+    channel:
+      $ref: "#/channels/portfolio"
+    messages:
+      - $ref: "#/channels/portfolio/messages/portfolio"
 
 components:
   parameters:
@@ -235,6 +266,35 @@ components:
             low: 231.02
             close: 231.42
             volume: 31250
+
+    Portfolio:
+      name: Portfolio
+      title: Portfolio
+      summary: Full portfolio summary and holdings of the logged-in user.
+      payload:
+        schemaFormat: application/vnd.oai.openapi;version=3.0.0
+        schema:
+          $ref: "./api_contract.yaml#/components/schemas/Portfolio"
+      examples:
+        - name: portfolio
+          payload:
+            summary:
+              cashBalance: 305.74
+              totalInvested: 1150.00
+              holdingsValue: 1157.10
+              totalValue: 1462.84
+              profitLoss: 7.10
+              profitLossPercent: 0.62
+            holdings:
+              - symbol: AAPL
+                name: Apple Inc.
+                quantity: 5
+                invested: 1150.00
+                averagePrice: 230.00
+                price: 231.42
+                value: 1157.10
+                profitLoss: 7.10
+                profitLossPercent: 0.62
 
   schemas:
     SymbolField:
